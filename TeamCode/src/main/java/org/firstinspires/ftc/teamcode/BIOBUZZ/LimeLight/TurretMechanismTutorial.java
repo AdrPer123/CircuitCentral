@@ -71,9 +71,6 @@ public class TurretMechanismTutorial {
         } else {
             power = Range.clip(pTerm + dTerm, -MAX_POWER, MAX_POWER);
         }
-
-        // safety encoder check OR magentic limit switch check, OR other safeties
-
         turret.setPower(power);
         lastError = error;
     }

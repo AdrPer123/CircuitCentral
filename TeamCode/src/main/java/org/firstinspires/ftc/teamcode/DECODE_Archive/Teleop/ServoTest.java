@@ -11,7 +11,6 @@ public class ServoTest extends OpMode {
 
     private boolean dpadup, dpaddown;
 
-
     @Override
     public void init() {
         release_servo = hardwareMap.get(Servo.class, "release_servo");

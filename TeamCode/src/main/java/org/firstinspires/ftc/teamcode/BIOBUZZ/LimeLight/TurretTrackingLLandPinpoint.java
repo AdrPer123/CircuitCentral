@@ -14,14 +14,22 @@ public class TurretTrackingLLandPinpoint extends OpMode {
     private Limelight3A limelight;
     private Follower follower;
 
-    private double hiveX, hiveY, robotX, robotY, globalTurretAngle, robotAngle, pinpointTx, LLTx;
+    private double robotX, robotY, globalTurretAngle, robotAngle, pinpointTx, LLTx;
     // UPDATE HIVE X AND Y
+    private double hiveX = 60;
+    private double hiveY = 60; // position for red hive further from wall
+    //60, 82
+    //60, 60
+
+    //80, 60
+
+    //80,82
 
     private double ticksPerRevolution = 26.0; // filler value
 
     private double gearRatio = 4.0; //gear teeth of turret gear/motor gear
 
-    private double ticksPerTurretRevolution = gearRatio*ticksPerRevolution;
+    public double ticksPerTurretRevolution = gearRatio*ticksPerRevolution;
 
     private static final double MAX_STALENESS_MS = 100;
 
@@ -58,6 +66,7 @@ public class TurretTrackingLLandPinpoint extends OpMode {
     public void start() {
         limelight.start();
         turret.start();
+        follower.setPose(startPose);
     }
 
     @Override
@@ -67,17 +76,17 @@ public class TurretTrackingLLandPinpoint extends OpMode {
                 && result.isValid()
                 && result.getStaleness() < MAX_STALENESS_MS;
         double tx = LLhasTarget ? result.getTx() : 0;
+        double localTurretAngle = TurretMechanismAdvanced.turret.getCurrentPosition() * 360 / ticksPerTurretRevolution;
         if (LLhasTarget) {
-            turret.update(LLhasTarget, tx);
+            turret.update(LLhasTarget, tx, localTurretAngle);
         }
         else  {
             robotX = follower.getPose().getX();
             robotY = follower.getPose().getY();
-            double localTurretAngle = TurretMechanismAdvanced.turret.getCurrentPosition() * 360 / ticksPerTurretRevolution;
             robotAngle = Math.toDegrees(follower.getPose().getHeading());
             globalTurretAngle = getGlobalTurretAngle(robotAngle, localTurretAngle);
             pinpointTx = getPinpointTx(robotX, robotY, globalTurretAngle);
-            turret.update(true, pinpointTx);
+            turret.update(true, pinpointTx, localTurretAngle);
         }
         follower.update();
     }

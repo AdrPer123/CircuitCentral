@@ -26,8 +26,6 @@ public class limelightAlignmentTurretAdvanced extends OpMode {
         limelight.setPollRateHz(100);
 
         limelight.pipelineSwitch(0);
-
-        telemetry.addData("Status", "Initialized");
     }
 
     @Override
@@ -47,7 +45,7 @@ public class limelightAlignmentTurretAdvanced extends OpMode {
 
         double tx = hasTarget ? result.getTx() : 0;
 
-        turret.update(hasTarget, tx);
+        turret.update(hasTarget, tx, TurretMechanismAdvanced.turret.getCurrentPosition()*360/84);
 
         if (gamepad1.yWasPressed()) {
             turret.resetTurret();

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight;
 
+import static com.sun.tools.javac.jvm.ByteCodes.error;
+
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -21,6 +23,8 @@ public class TurretMechanismAdvanced {
     private double kD = 0.000001;
     private double kV = 0.005;
 
+    private double error;
+
     private final double goalX = 0;
     private final double angleTolerance = 0.2;
     private final double MAX_POWER = 0.6;
@@ -28,8 +32,9 @@ public class TurretMechanismAdvanced {
     private static final boolean REVERSE_MOTOR = false;
 
     private final boolean limitsEnabled = false;
-    private final int MIN_TICKS = -1000;
-    private final int MAX_TICKS = 1000;
+    private final int MIN_TICKS = -52;
+
+    private final int MAX_TICKS = 52;
 
     private double lastError = 0;
     private boolean hasLastError = false;
@@ -49,7 +54,7 @@ public class TurretMechanismAdvanced {
         hasLastError = false;
     }
 
-    public void update(boolean hasTarget, double tx) {
+    public void update(boolean hasTarget, double tx, double localturretAngle) {
         double deltaTime = timer.seconds();
         timer.reset();
 
@@ -60,8 +65,15 @@ public class TurretMechanismAdvanced {
             return;
         }
 
-        double error = goalX - tx;
-
+        if (localturretAngle + tx >= 180) {
+            error = -360 + tx;
+        }
+        else if (localturretAngle + tx <= -180){
+            error = 360 + tx;
+        }
+        else {
+            error = tx;
+        }
         double pTerm = error * kP;
 
         double dTerm = 0;
@@ -116,8 +128,4 @@ public class TurretMechanismAdvanced {
 
     public double getkV() { return kV; }
     public void setkV(double newKV) { kV = Math.max(0, newKV); }
-
-
-
-
 }
