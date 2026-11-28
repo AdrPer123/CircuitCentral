@@ -1,12 +1,12 @@
 package org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight;
-import com.pedropathing.geometry.Pose;
+import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.pedropathing.follower.Follower;
-import org.firstinspires.ftc.teamcode.DECODE_Archive.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight.TurretMechanismAdvanced;
+import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 
 @TeleOp
 public class TurretTrackingLLandPinpoint extends OpMode {
@@ -25,7 +25,7 @@ public class TurretTrackingLLandPinpoint extends OpMode {
 
     //80,82
 
-    private double ticksPerRevolution = 26.0; // filler value
+    private double ticksPerRevolution = 536.7; // filler value
 
     private double gearRatio = 4.0; //gear teeth of turret gear/motor gear
 
@@ -35,7 +35,7 @@ public class TurretTrackingLLandPinpoint extends OpMode {
 
     private boolean LLtracking;
 
-    private final Pose startPose = new Pose(21.208053691275158, 124.35973154362415, Math.toRadians(144)); //NOT UPDATED
+    private final com.pedropathing.math.Pose startPose = new com.pedropathing.math.Pose(21.208053691275158, 124.35973154362415, Math.toRadians(144)); //NOT UPDATED
 
     private final TurretMechanismAdvanced turret = new TurretMechanismAdvanced();
 
@@ -59,7 +59,7 @@ public class TurretTrackingLLandPinpoint extends OpMode {
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
         limelight.setPollRateHz(100);
         limelight.pipelineSwitch(0);
-        follower = Constants.createFollower(hardwareMap);
+        follower = Constants.create(hardwareMap);
     }
 
     @Override
@@ -67,6 +67,7 @@ public class TurretTrackingLLandPinpoint extends OpMode {
         limelight.start();
         turret.start();
         follower.setPose(startPose);
+        turret.resetTurret();
     }
 
     @Override
@@ -81,9 +82,9 @@ public class TurretTrackingLLandPinpoint extends OpMode {
             turret.update(LLhasTarget, tx, localTurretAngle);
         }
         else  {
-            robotX = follower.getPose().getX();
-            robotY = follower.getPose().getY();
-            robotAngle = Math.toDegrees(follower.getPose().getHeading());
+            robotX = follower.pose().x();
+            robotY = follower.pose().y();
+            robotAngle = Math.toDegrees(follower.pose().heading());
             globalTurretAngle = getGlobalTurretAngle(robotAngle, localTurretAngle);
             pinpointTx = getPinpointTx(robotX, robotY, globalTurretAngle);
             turret.update(true, pinpointTx, localTurretAngle);

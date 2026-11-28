@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight;
 
-import static com.sun.tools.javac.jvm.ByteCodes.error;
-
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -46,7 +44,7 @@ public class TurretMechanismAdvanced {
 
         turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        turret.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+        turret.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
     }
 
     public void start() {
@@ -65,6 +63,7 @@ public class TurretMechanismAdvanced {
             return;
         }
 
+        /*
         if (localturretAngle + tx >= 180) {
             error = -360 + tx;
         }
@@ -74,6 +73,8 @@ public class TurretMechanismAdvanced {
         else {
             error = tx;
         }
+         */
+        error = tx;
         double pTerm = error * kP;
 
         double dTerm = 0;
