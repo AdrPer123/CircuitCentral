@@ -17,8 +17,8 @@ public class TurretMechanismAdvanced {
 
     public static DcMotorEx turret;
 
-    private double kP = 0.014;
-    private double kD = 0.000001;
+    private double kP = 0.09;
+    private double kD = 0.0010;
     private double kV = 0.005;
 
     private double error;
@@ -27,7 +27,7 @@ public class TurretMechanismAdvanced {
     private final double angleTolerance = 0.2;
     private final double MAX_POWER = 0.6;
 
-    private static final boolean REVERSE_MOTOR = false;
+    private static final boolean REVERSE_MOTOR = true;
 
     private final boolean limitsEnabled = false;
     private final int MIN_TICKS = -52;
@@ -41,9 +41,9 @@ public class TurretMechanismAdvanced {
 
     public void init(HardwareMap hwMap) {
         turret = hwMap.get(DcMotorEx.class, "turret");
-
+        turret.setDirection(REVERSE_MOTOR ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-
+        turret.setMode(DcMotorEx.RunMode.STOP_AND_RESET_ENCODER);
         turret.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
     }
 
@@ -63,18 +63,16 @@ public class TurretMechanismAdvanced {
             return;
         }
 
-        /*
-        if (localturretAngle + tx >= 180) {
-            error = -360 + tx;
+
+        if (localturretAngle + tx >= 360) {
+            error = tx - 360;
         }
-        else if (localturretAngle + tx <= -180){
-            error = 360 + tx;
+        else if (localturretAngle + tx <= -360){
+            error = tx + 360;
         }
         else {
             error = tx;
         }
-         */
-        error = tx;
         double pTerm = error * kP;
 
         double dTerm = 0;

@@ -1,19 +1,25 @@
 package org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight;
 
+import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
-import com.pedropathing.math.Pose;
-import com.qualcomm.hardware.limelightvision.LLResult;
+import com.pedropathing.follower.ManualDrive;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
+import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.MecanumDrive;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 
 @TeleOp
-public class PIDFTuningWithOdometry extends OpMode {
+public class PDTuningWithOdometry extends OpMode {
 
     private Limelight3A limelight;
+    private MecanumDrive drive = new MecanumDrive();
     private Follower follower;
+    private DcMotor flywheel;
 
     private double robotX, robotY, globalTurretAngle, robotAngle, pinpointTx, LLTx;
     // UPDATE HIVE X AND Y
@@ -47,7 +53,10 @@ public class PIDFTuningWithOdometry extends OpMode {
     }
     private double getPinpointTx (double robotX, double robotY, double globalTurretAngle) {
 
-        return wrapDegrees(globalTurretAngle-Math.toDegrees(Math.atan2((hiveY-robotY),(hiveX-robotX))));
+        return wrapDegrees(Math.toDegrees(Math.atan2((hiveY-robotY),(hiveX-robotX))) - globalTurretAngle);
+    }
+    private double deadband(double v, double t) {
+        return Math.abs(v) < t ? 0.0 : v;
     }
 
     private static double wrapDegrees(double angle) {
@@ -56,10 +65,25 @@ public class PIDFTuningWithOdometry extends OpMode {
         return angle;
     }
 
+    private static double squareInputWithSign(double input) {
+        if (input > 0) {
+            return input*input;
+        }
+        if (input < 0) {
+            return -input*input;
+        }
+        else {
+            return 0;
+        }
+    }
+
     @Override
     public void init() {
         turret.init(hardwareMap);
         follower = Constants.create(hardwareMap);
+        drive.init(hardwareMap);
+        flywheel = hardwareMap.get(DcMotorEx.class, "flywheel");
+        flywheel.setDirection(DcMotorSimple.Direction.REVERSE);
     }
 
     @Override
@@ -70,6 +94,35 @@ public class PIDFTuningWithOdometry extends OpMode {
 
     @Override
     public void loop() {
+        follower.update();
+        flywheel.setPower(1.0);
+        /*
+        double forward = -gamepad1.left_stick_y;
+        double strafe = gamepad1.left_stick_x;
+        double rotate = gamepad1.right_stick_x;
+        drive.drive(forward, strafe, rotate);
+         */
+        if (follower.pose().x() <= 72) {
+            hiveX=59.0;
+        }
+        else {
+            hiveX=85.0;
+        }
+        if (follower.pose().y() <=72) {
+            hiveY=55.0;
+        }
+        else {
+            hiveY=89.0;
+        }
+        double forward = -gamepad1.left_stick_y*1.2;
+        double strafe  = -gamepad1.left_stick_x;
+        double turn    = -squareInputWithSign(gamepad1.right_stick_x);
+
+        DrivePowers powers = ManualDrive.fieldCentric(
+                forward, strafe, turn, follower.pose().heading());
+        ManualDrive.driveOrHold(follower, powers);
+        follower.update();
+
         double localTurretAngle = TurretMechanismAdvanced.turret.getCurrentPosition() * 360 / ticksPerTurretRevolution;
         robotX = follower.pose().x();
         robotY = follower.pose().y();
@@ -77,7 +130,6 @@ public class PIDFTuningWithOdometry extends OpMode {
         globalTurretAngle = getGlobalTurretAngle(robotAngle, localTurretAngle);
         pinpointTx = getPinpointTx(robotX, robotY, globalTurretAngle);
         turret.update(true, pinpointTx, localTurretAngle);
-        follower.update();
         if (gamepad1.bWasPressed()) {
             stepIndex = (stepIndex + 1) % stepSizes.length;
         }

@@ -3,15 +3,14 @@ package org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.teamcode.DECODE_Archive.Teleop.MecanumDrive;
 @TeleOp
 public class TeleopTest extends OpMode {
     private MecanumDrive drive = new MecanumDrive();
-    //private IntakeSetup intake = new IntakeSetup();
-    //private OuttakeSetup outtake = new OuttakeSetup();
+    private IntakeSetup intake = new IntakeSetup();
+    private OuttakeSetup outtake = new OuttakeSetup();
+
+    private DcMotor flywheel;
     public DcMotor frontLeftMotor, backLeftMotor, frontRightMotor, backRightMotor;
     private boolean isIntakeRunning = true;
     private boolean lf, lb, rf, rb;
@@ -25,8 +24,6 @@ public class TeleopTest extends OpMode {
     @Override
     public void init() {
         drive.init(hardwareMap);
-       // intake.init(hardwareMap);
-        //outtake.init(hardwareMap);
     }
 /*
     public void start() {

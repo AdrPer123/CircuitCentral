@@ -7,14 +7,14 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 @TeleOp
 public class FlywheelTunerTutorial extends OpMode {
 
-    public DcMotorEx outtakeMotorLeft, outtakeMotorRight;
+    public DcMotorEx outtakeMotor;
     public double highVelocity = 1500;
     public double lowVelocity = 900;
 
     double curTargetVelocity = highVelocity;
 
-    double F = 14.2600;
-    double P = 4.1100;
+    double F = 0.0;
+    double P = 0.0;
     double I = 0.0;
     double D = 0.0;
     double[] stepSizes = {10.0, 1.0, 0.1, 0.01, 0.001, 0.0001};
@@ -24,16 +24,11 @@ public class FlywheelTunerTutorial extends OpMode {
 
     @Override
     public void init() {
-        outtakeMotorLeft = hardwareMap.get(DcMotorEx.class, "outtake_motor_left");
-        outtakeMotorRight = hardwareMap.get(DcMotorEx.class, "outtake_motor_right");
-        outtakeMotorLeft.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        outtakeMotorRight.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        outtakeMotorLeft.setDirection(DcMotorEx.Direction.REVERSE);
-        outtakeMotorRight.setDirection(DcMotorEx.Direction.FORWARD);
+        outtakeMotor = hardwareMap.get(DcMotorEx.class, "flywheel");
+        outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
+        outtakeMotor.setDirection(DcMotorEx.Direction.REVERSE);
         PIDFCoefficients pidf = new PIDFCoefficients(P, 0, 0, F);
-        outtakeMotorLeft.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        outtakeMotorRight.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        telemetry.addLine("Init complete");
+        outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
     }
 // 4.91, 16.26
 
@@ -46,7 +41,6 @@ public class FlywheelTunerTutorial extends OpMode {
                 curTargetVelocity = highVelocity;
             }
         }
-
 
         if (gamepad1.bWasPressed()) {
             stepIndex = (stepIndex + 1) % stepSizes.length;
@@ -78,23 +72,18 @@ public class FlywheelTunerTutorial extends OpMode {
             D -= stepSizes[stepIndex];
         }
         PIDFCoefficients pidf = new PIDFCoefficients(P, I, D, F);
-        outtakeMotorLeft.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        outtakeMotorRight.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        outtakeMotorLeft.setVelocity(curTargetVelocity);
-        outtakeMotorRight.setVelocity(curTargetVelocity);
-        double curVelocity = (outtakeMotorLeft.getVelocity() + outtakeMotorRight.getVelocity()) / 2;
+        outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
+        outtakeMotor.setVelocity(curTargetVelocity);
+        double curVelocity = outtakeMotor.getVelocity();
         double error = curVelocity - curTargetVelocity;
         telemetry.addData("Target Velocity", curTargetVelocity);
         telemetry.addData("Current Velocity", "%.2f", curVelocity);
-        telemetry.addData("Left Velocity", outtakeMotorLeft.getVelocity());
-        telemetry.addData("Right Velocity", outtakeMotorRight.getVelocity());
+        telemetry.addData("Velocity", outtakeMotor.getVelocity());
         telemetry.addData("Error", "%.2f", error);
         telemetry.addLine("-------------------------------");
         telemetry.addData("Tuning P", "%.4f (D-pad U/D)", P);
         telemetry.addData("Tuning F", "%.4f (D-pad L/R)", F);
         telemetry.addData("Tuning I", "%.4f (D-pad U/D)", I);
         telemetry.addData("Tuning D", "%.4f (D-pad L/R)", D);
-
-
     }
 }

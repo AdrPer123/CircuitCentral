@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.Servo;
 
 @TeleOp
 public class FlywheelTuner extends OpMode {
@@ -11,6 +12,7 @@ public class FlywheelTuner extends OpMode {
     public DcMotorEx outtakeMotor;
     public double highVelocity = 1500;
     public double lowVelocity = 900;
+    public Servo servo;
 
     double curTargetVelocity = highVelocity;
 
@@ -30,6 +32,7 @@ public class FlywheelTuner extends OpMode {
         outtakeMotor.setDirection(DcMotorEx.Direction.REVERSE);
         PIDFCoefficients pidf = new PIDFCoefficients(P, 0, 0, F);
         outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
+        servo = hardwareMap.get(Servo.class, "servo");
     }
 // 4.91, 16.26
 
