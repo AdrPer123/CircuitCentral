@@ -87,27 +87,80 @@ change that setting. Do not use newer Java syntax: no `var`, records, switch exp
 pattern-matching `instanceof`.
 
 There are no unit tests or lint configuration; "testing" means running an OpMode on the robot
-(e.g. the `Motor Direction Test` TeleOp to verify drive motor directions).
+(e.g. `TeleopTest` to check drive motor directions).
 
 ## Code Architecture (TeamCode)
 
 All sources are in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`; keep each file's
-`package` matching its folder (TeleOp code lives in `teamcode/Teleop/`). OpModes are discovered by the
-SDK at runtime via their `@TeleOp`/`@Autonomous` annotations — there is no manual registry.
+`package` matching its folder. OpModes are discovered by the SDK at runtime via their
+`@TeleOp`/`@Autonomous` annotations — there is no manual registry.
 
-The pattern is **subsystem classes + thin OpModes**:
-- Subsystem classes (plain Java, not OpModes) expose `init(HardwareMap)`, action methods, and `stop()`.
-  - `MecanumDrive` — four drive motors; robot-centric `drive(forward, strafe, rotate)` with power
-    normalization, `driveFieldRelative(..., headingRadians)` taking heading from the Pinpoint, and
-    `squareWithSign()` for joystick shaping.
-  - `Localization` — wraps `GoBildaPinpointDriver` (hardware map name `pinpoint`); `update()` every
-    loop, then `getPose()`. Pod offsets/directions are placeholders (TODO) until measured.
-  - `OuttakeSetup` — dual flywheel (`outtake_motor_left/right`, velocity control in ticks/sec with
-    custom PIDF), `intake_motor`, `release_servo`, `hood_servo`.
-- `Teleop/ControlledOpMode` (iterative `OpMode`) — main TeleOp; composes the subsystems, maps gamepad1
-  controls (bumpers: release/intake toggle, Y: cycle flywheel velocity presets, D-pad: hood), shows
-  Pinpoint pose telemetry, and stops all subsystems in `stop()`.
-- `MotorTest` — standalone diagnostic TeleOp that spins one drive motor at a time.
+The pattern is **subsystem classes + thin OpModes**. Subsystem classes (plain Java, not OpModes)
+expose `init(HardwareMap)` and action methods. Note: none of the current subsystems has a `stop()`
+method yet; add one when you next touch a subsystem.
+
+**`BIOBUZZ/Teleop/`** — this season's TeleOp code:
+- `MecanumDrive` — four drive motors (`RUN_USING_ENCODER`, BRAKE, right side reversed);
+  robot-centric `drive(forward, strafe, rotate)` with power normalization, `moveXY(left, right)`,
+  `driveFieldRelative(forward, strafe, rotate)` and `squareWithSign()` for joystick shaping.
+  **Heading for field-relative drive currently comes from the hub IMU (`imu`), not the Pinpoint**,
+  which conflicts with Absolute Requirement 3.
+- `OuttakeSetup` — single flywheel `outtake_motor_left` (velocity control in ticks/sec, PIDF
+  `75.11, 0, 0, 13.46`), continuous-rotation `release_servo`, `hood_servo` (adjustable position).
+- `IntakeSetup` — two intake motors (`intake_motor_left/right`, right reversed) and the intake
+  `lift_servo` (`intakeLift()` / `intakeLower()`).
+- `TeleopTest` (`@TeleOp`) — current main test TeleOp. Only initializes `MecanumDrive` and runs
+  robot-centric drive on gamepad1; the intake/outtake/hood controls are commented out.
+- `FlywheelTuner`, `servoTest` (`@TeleOp`) — tuning/test OpModes.
+
+**`BIOBUZZ/LimeLight/`** — Limelight 3A and turret aiming:
+- `LimelightSetup` — Limelight wrapper (`limelight`).
+- `TurretMechanismTutorial`, `TurretMechanismAdvanced` — turret motor (`turret`) control classes.
+- `TurretTrackingLL`, `TurretTrackingLLandPinpoint`, `limelightAlignmentTurretAdvanced`,
+  `PDTuningWithOdometry` (`@TeleOp`) — turret tracking / tuning OpModes (some use Pedro).
+- `AprilTagLimelightTest`, `AprilTagLimelightPoseTest` — AprilTag test OpModes.
+
+**`BIOBUZZ/pedro/`** — Pedro Pathing `Constants` (drive motor names, Pinpoint localizer config)
+and the Pedro tuning procedures. **`BIOBUZZ/TeleopOutline.java`** — empty planning class.
+
+**`Teleop/Localization.java`** — wraps `GoBildaPinpointDriver` (`pinpoint`); not yet used by any
+OpMode. (Untracked in git at the time of writing.)
+
+**`DECODE_Archive/`** — last season's (DECODE) code, kept for reference. **Do not edit it**, and
+don't copy hardware names from it without checking the current Driver Station configuration.
+
+### Hardware names used in code
+
+Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and `Teleop/`:
+
+| Device | Name | Used in | snake_case? |
+|---|---|---|---|
+| Front left drive | `left_front_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ see below |
+| Front right drive | `right_front_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
+| Back left drive | `left_back_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
+| Back right drive | `right_back_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
+| Pinpoint (I2C 0) | `pinpoint` | `Teleop/Localization`, `pedro/Constants` | yes |
+| Hub IMU | `imu` | `MecanumDrive`, AprilTag test OpModes | yes |
+| Flywheel | `outtake_motor_left` | `OuttakeSetup`, `FlywheelTuner` | yes |
+| Release servo (CR) | `release_servo` | `OuttakeSetup` | yes |
+| Hood servo | `hood_servo` | `OuttakeSetup` | yes |
+| Intake motors | `intake_motor_left`, `intake_motor_right` | `IntakeSetup` | yes |
+| Intake lift servo | `lift_servo` | `IntakeSetup` | yes |
+| Turret motor | `turret` | `TurretMechanismTutorial`, `TurretMechanismAdvanced` | yes |
+| Limelight 3A | `limelight` | `LimelightSetup` and the LimeLight OpModes | yes |
+| Test servo | `servo` | `FlywheelTuner`, `servoTest` (test only) | yes, but generic |
+| Test flywheel | `flywheel` | `servoTest`, `PDTuningWithOdometry` (test only) | yes, but generic |
+
+Flags:
+- ⚠ **Drive motor names conflict with Absolute Requirement 2**, which says `leftFront` /
+  `rightFront` / `leftBack` / `rightBack`. The code uses `left_front_motor` etc. The team must decide
+  which is correct and update the Driver Station config and the other side to match.
+- `servo` and `flywheel` are generic test names that don't describe a real mechanism; `flywheel`
+  probably refers to the same motor as `outtake_motor_left`.
+- The Pedro `ThreeWheelTuner` / `ThreeWheelIMUTuner` procedures use placeholder names (`lf`, `lr`,
+  `rf`, `rr`) that don't match any device above; they are unused unless the team switches to
+  three-wheel odometry.
+- `outtake_motor_right` is no longer used in `BIOBUZZ` code (single flywheel).
 
 Pedro Pathing **is** a dependency (in `build.dependencies.gradle`): `com.pedropathing:revhub:3.0.2`
 and `com.pedropathing:tuning:1.0.3`. Write Pedro code for **version 3.x** and check the official docs
@@ -119,7 +172,7 @@ change these versions unless the team asks. For simple timers in TeleOp, prefer 
 - **Never block the loop** in iterative OpModes: no `sleep()`, `Thread.sleep()` or `while` waits
   inside `loop()`. Use `ElapsedTime` and state flags instead.
 - Gamepad toggles use the existing "was pressed" edge-detection pattern (e.g. `lbWasPressed`).
-- New mechanisms get their own subsystem class in `Teleop/` with `init(HardwareMap)` and `stop()`,
+- New mechanisms get their own subsystem class in `BIOBUZZ/Teleop/` with `init(HardwareMap)` and `stop()`,
   and every subsystem must be stopped in the OpMode's `stop()`.
 - Add telemetry for any new mechanism (target and actual values).
 - Use clear variable names; never name a variable the same as a class (e.g. not `Timer`).
