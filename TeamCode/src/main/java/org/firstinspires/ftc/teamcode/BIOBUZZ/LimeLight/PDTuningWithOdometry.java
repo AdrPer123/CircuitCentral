@@ -32,7 +32,7 @@ public class PDTuningWithOdometry extends OpMode {
     // UPDATE HIVE X AND Y
     private double hiveX = 60;
     private double hiveY = 60; // position for red hive further from wall
-    private Servo servo;
+    private Servo turretServo;
     //60, 82
     //60, 60
 
@@ -179,7 +179,7 @@ public class PDTuningWithOdometry extends OpMode {
         // Coarse: hold bumpers to sweep
 
         pos = Math.max(0, Math.min(1, pos));
-        servo.setPosition(pos);
+        turretServo.setPosition(pos);
         telemetry.addData("Position", "%.3f", pos);
         telemetry.update();
 

@@ -12,10 +12,10 @@ public class servoTest extends OpMode {
     boolean lastUp = false, lastDown = false;
     DcMotor flywheel;
 
-    Servo servo;
+    Servo turretServo;
     @Override
     public void init() {
-        servo = hardwareMap.get(Servo.class, "servo");
+        turretServo = hardwareMap.get(Servo.class, "turret_servo");
         flywheel = hardwareMap.get(DcMotor.class, "flywheel");
         flywheel.setDirection(DcMotorSimple.Direction.FORWARD);
     }
@@ -31,7 +31,7 @@ public class servoTest extends OpMode {
             // Coarse: hold bumpers to sweep
 
         pos = Math.max(0, Math.min(1, pos));
-        servo.setPosition(pos);
+        turretServo.setPosition(pos);
         telemetry.addData("Position", "%.3f", pos);
         telemetry.update();
 
