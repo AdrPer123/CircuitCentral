@@ -15,6 +15,7 @@ import com.bylazar.field.PanelsField;
 import com.bylazar.field.Style;
 import com.bylazar.telemetry.PanelsTelemetry;
 import com.bylazar.telemetry.TelemetryManager;
+import com.pedropathing.control.PIDFCoefficients;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.geometry.*;
 import com.pedropathing.math.*;
@@ -29,6 +30,7 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.AnalogInput;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import java.util.ArrayList;
@@ -953,6 +955,8 @@ class PredictiveBrakingTuner extends OpMode {
 class TranslationalTuner extends OpMode {
     public static double DISTANCE = 40;
     private boolean forward = true;
+    private final GamepadPIDFAdjuster pidfAdjuster = new GamepadPIDFAdjuster(
+            "translationalPIDFCoefficients", Constants.followerConstants.coefficientsTranslationalPIDF, 0.01);
 
     private Path forwards;
     private Path backwards;
@@ -1000,11 +1004,70 @@ class TranslationalTuner extends OpMode {
             }
         }
 
+        pidfAdjuster.update(gamepad1);
         telemetryM.debug("Push the robot laterally to test the Translational PIDF(s).");
+        pidfAdjuster.show(telemetryM);
         telemetryM.addData("Zero Line", 0);
         telemetryM.addData("Error X", follower.errorCalculator.getTranslationalError().getXComponent());
         telemetryM.addData("Error Y", follower.errorCalculator.getTranslationalError().getYComponent());
         telemetryM.update(telemetry);
+    }
+}
+
+/**
+ * Lets you tune a PIDF with gamepad 1 from the Driver Hub, no laptop or Panels needed.
+ * The robot uses the new value right away.
+ *
+ *   D-pad up / down     raise / lower the selected value by one step
+ *   D-pad right / left  make the step 10x bigger / 10x smaller
+ *   X                   switch between editing P and D
+ *
+ * When it holds well, copy the "Paste into Constants" line into Constants.java.
+ * Changes last until the Robot Controller restarts or you redeploy, so copy them before that.
+ */
+class GamepadPIDFAdjuster {
+    private final String name;
+    private final PIDFCoefficients coefficients;
+    private double step;
+    private boolean editingP = true;
+
+    GamepadPIDFAdjuster(String name, PIDFCoefficients coefficients, double startStep) {
+        this.name = name;
+        this.coefficients = coefficients;
+        this.step = startStep;
+    }
+
+    void update(Gamepad gamepad) {
+        if (gamepad.xWasPressed()) editingP = !editingP;
+        if (gamepad.dpadRightWasPressed()) step *= 10;
+        if (gamepad.dpadLeftWasPressed()) step /= 10;
+
+        double change = 0;
+        if (gamepad.dpadUpWasPressed()) change = step;
+        if (gamepad.dpadDownWasPressed()) change = -step;
+        if (change != 0) {
+            if (editingP) coefficients.P = clean(coefficients.P + change);
+            else coefficients.D = clean(coefficients.D + change);
+        }
+    }
+
+    void show(TelemetryManager telemetry) {
+        telemetry.debug("D-pad up/down: change " + (editingP ? "P" : "D") + "   X: switch P/D");
+        telemetry.debug("D-pad right/left: step x10 / /10   (step = " + fmt(step) + ")");
+        telemetry.debug((editingP ? "> " : "  ") + "P = " + fmt(coefficients.P));
+        telemetry.debug((editingP ? "  " : "> ") + "D = " + fmt(coefficients.D));
+        telemetry.debug("Paste into Constants: ." + name + "(new PIDFCoefficients("
+                + fmt(coefficients.P) + ", " + fmt(coefficients.I) + ", "
+                + fmt(coefficients.D) + ", " + fmt(coefficients.F) + "))");
+    }
+
+    /** Never negative, and rounded so 0.1 + 0.2 shows as 0.3, not 0.30000000000000004. */
+    private static double clean(double value) {
+        return Math.max(0, Math.round(value * 1e6) / 1e6);
+    }
+
+    private static String fmt(double value) {
+        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 }
 
@@ -1022,6 +1085,8 @@ class TranslationalTuner extends OpMode {
 class HeadingTuner extends OpMode {
     public static double DISTANCE = 40;
     private boolean forward = true;
+    private final GamepadPIDFAdjuster pidfAdjuster = new GamepadPIDFAdjuster(
+            "headingPIDFCoefficients", Constants.followerConstants.coefficientsHeadingPIDF, 0.1);
 
     private Path forwards;
     private Path backwards;
@@ -1075,7 +1140,9 @@ class HeadingTuner extends OpMode {
             }
         }
 
+        pidfAdjuster.update(gamepad1);
         telemetryM.debug("Turn the robot manually to test the Heading PIDF(s).");
+        pidfAdjuster.show(telemetryM);
         telemetryM.addData("Zero Line", 0);
         telemetryM.addData("Error", follower.errorCalculator.getHeadingError());
         telemetryM.update(telemetry);

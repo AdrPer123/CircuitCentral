@@ -1,0 +1,38 @@
+{
+    "version": "2.0.0",
+    "options": {
+        "env": {
+            // Java that ships with Android Studio (Gradle needs Java 17/21, not 25).
+            "JAVA_HOME": "C:\\Program Files\\Android\\Android Studio1\\jbr"
+        }
+    },
+    "tasks": [
+        {
+            // Ctrl+Shift+B: compile TeamCode. Real errors show up in the Problems panel.
+            "label": "Build TeamCode",
+            "type": "shell",
+            "command": ".\\gradlew.bat",
+            "args": [":TeamCode:compileDebugJavaWithJavac", "--console=plain"],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": {
+                "owner": "javac",
+                "fileLocation": "absolute",
+                "pattern": {
+                    "regexp": "^(.*\\.java):(\\d+): (error|warning): (.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "severity": 3,
+                    "message": 4
+                }
+            }
+        },
+        {
+            // Build and install on the Robot Controller (connected by USB or adb over Wi-Fi).
+            "label": "Install on robot",
+            "type": "shell",
+            "command": ".\\gradlew.bat",
+            "args": [":TeamCode:installDebug", "--console=plain"],
+            "problemMatcher": []
+        }
+    ]
+}

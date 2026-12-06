@@ -1,0 +1,9 @@
+{
+    // VS Code's Java extension can't read Android/FTC Gradle projects, so it marks every FTC and
+    // Pedro import as an error even though the code builds fine. Turning off its project import
+    // makes it check only real syntax mistakes. Use the "Build TeamCode" task (Ctrl+Shift+B)
+    // for real compile errors.
+    "java.import.gradle.enabled": false,
+    "java.import.maven.enabled": false,
+    "java.errors.incompleteClasspath.severity": "ignore"
+}

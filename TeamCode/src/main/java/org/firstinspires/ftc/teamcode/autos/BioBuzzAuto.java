@@ -8,7 +8,10 @@ import com.pedropathing.paths.PathChain;
 import com.pedropathing.util.Timer;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 
@@ -34,21 +37,29 @@ public abstract class BioBuzzAuto extends OpMode {
     static final double LAUNCH_TIME_S        = 1.2;  // time spent firing 4 POLLEN
     static final double FLOWER_INTAKE_S      = 0.8;  // time at a FLOWER intaking
     static final double SWEEP_POWER          = 0.4;  // slow drive while sweeping the GARDEN
-    static final double LAUNCHER_VELOCITY    = 1800; // ticks/sec for the launcher motor
-    static final double TURRET_TICKS_PER_DEG = 4.0;  // turret encoder ticks per degree of turret turn
+    // Flywheel speed in ticks/sec. Daryn's TeleOp presets are 1100 / 1250 / 1500: test which one scores.
+    static final double LAUNCHER_VELOCITY    = 1250;
+    static final double HOOD_POSITION        = 0.3;  // hood_servo position (OuttakeSetup's default)
+    // Turret: 536.7 ticks per motor rev x 4:1 gear (from Daryn's TurretTrackingLLandPinpoint) / 360 deg.
+    static final double TURRET_TICKS_PER_DEG = 536.7 * 4.0 / 360.0;
     static final double TURRET_LIMIT_DEG     = 170;  // don't spin the turret past this (cable safety)
     static final double TURRET_POWER         = 0.8;
+    // Daryn's turret code reverses the motor. If the turret turns AWAY from the HIVE in the auto, flip this.
+    static final boolean TURRET_REVERSED     = true;
     // Turret direction at INIT, relative to the robot front (0 = same way as intake).
     // 180 = turret points out the BACK of the robot, toward the HIVE, when you set up.
     static final double TURRET_HOME_DEG      = 180;
     // Where the turret aims (RED coords). Middle of the red side of the HIVE.
     // Better: use the HIVE AprilTags to pick whichever CELL is facing up after a tip.
     static final double AIM_X = 55, AIM_Y = 72;
-    // Hardware names. Anything missing from your config is just skipped.
-    static final String INTAKE_NAME   = "intake";
-    static final String LAUNCHER_NAME = "launcher";
-    static final String FEEDER_NAME   = "feeder";
-    static final String TURRET_NAME   = "turret";
+    // Hardware names, matching Daryn's BIOBUZZ code (DarynCode branch) and the Driver Hub config.
+    // Anything missing from the config is skipped, and listed on the Driver Hub at INIT.
+    static final String INTAKE_LEFT_NAME  = "intake_motor_left";   // IntakeSetup
+    static final String INTAKE_RIGHT_NAME = "intake_motor_right";  // IntakeSetup
+    static final String LAUNCHER_NAME     = "outtake_motor_left";  // OuttakeSetup: the flywheel
+    static final String FEEDER_NAME       = "release_servo";       // OuttakeSetup: continuous servo that feeds the flywheel
+    static final String HOOD_NAME         = "hood_servo";          // OuttakeSetup
+    static final String TURRET_NAME       = "turret";              // TurretMechanismAdvanced
     // ------------------------------------------------------------------------
 
     /** Chassis heading for the whole auto (RED): intake faces the red side wall. */
@@ -57,7 +68,11 @@ public abstract class BioBuzzAuto extends OpMode {
     private Follower follower;
     private final Timer stateTimer = new Timer();
     private int state = 0;
-    private DcMotorEx intake, launcher, feeder, turret;
+    private DcMotor intakeLeft, intakeRight;
+    private DcMotorEx launcher, turret;
+    private CRServo feeder;
+    private Servo hood;
+    private final StringBuilder missing = new StringBuilder();
     private double aimX, aimY;
 
     private PathChain scorePreload, toGarden, sweepGarden, scoreGarden,
@@ -112,12 +127,23 @@ public abstract class BioBuzzAuto extends OpMode {
     }
 
     // ---- Mechanisms (replace with your own subsystem calls) -----------------
-    private void intakeOn()       { if (intake != null) intake.setPower(1); }
-    private void intakeOff()      { if (intake != null) intake.setPower(0); }
+    private void setIntake(double power) {
+        if (intakeLeft != null) intakeLeft.setPower(power);
+        if (intakeRight != null) intakeRight.setPower(power);
+    }
+    private void intakeOn()       { setIntake(1); }
+    private void intakeOff()      { setIntake(0); }
     private void launcherSpinUp() { if (launcher != null) launcher.setVelocity(LAUNCHER_VELOCITY); }
     private void launcherOff()    { if (launcher != null) launcher.setVelocity(0); }
-    private void feedOn()         { if (feeder != null) feeder.setPower(1); }
-    private void feedOff()        { if (feeder != null) feeder.setPower(0); }
+    private void feedOn()         { if (feeder != null) feeder.setPower(1); }   // same as OuttakeSetup.Servo_release()
+    private void feedOff()        { if (feeder != null) feeder.setPower(0); }   // same as OuttakeSetup.Servo_stop()
+
+    /** Finds a device by name, or notes it as missing so the Driver Hub can show it at INIT. */
+    private <T> T find(Class<T> type, String name) {
+        T device = hardwareMap.tryGet(type, name);
+        if (device == null) missing.append(name).append(' ');
+        return device;
+    }
 
     /** Turret angle (degrees from its INIT direction) that points at the HIVE. */
     private double turretAngleDeg(Pose pose) {
@@ -173,11 +199,26 @@ public abstract class BioBuzzAuto extends OpMode {
 
     @Override
     public void init() {
-        intake   = hardwareMap.tryGet(DcMotorEx.class, INTAKE_NAME);
-        launcher = hardwareMap.tryGet(DcMotorEx.class, LAUNCHER_NAME);
-        feeder   = hardwareMap.tryGet(DcMotorEx.class, FEEDER_NAME);
-        turret   = hardwareMap.tryGet(DcMotorEx.class, TURRET_NAME);
+        // Directions and settings copied from Daryn's IntakeSetup, OuttakeSetup and TurretMechanismAdvanced.
+        intakeLeft  = find(DcMotor.class, INTAKE_LEFT_NAME);
+        intakeRight = find(DcMotor.class, INTAKE_RIGHT_NAME);
+        launcher    = find(DcMotorEx.class, LAUNCHER_NAME);
+        feeder      = find(CRServo.class, FEEDER_NAME);
+        hood        = find(Servo.class, HOOD_NAME);
+        turret      = find(DcMotorEx.class, TURRET_NAME);
+        if (intakeLeft != null) intakeLeft.setDirection(DcMotor.Direction.REVERSE);
+        if (intakeRight != null) intakeRight.setDirection(DcMotor.Direction.FORWARD);
+        if (launcher != null) {
+            launcher.setDirection(DcMotor.Direction.FORWARD);
+            launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
+                    new PIDFCoefficients(75.11, 0, 0, 13.46));
+        }
+        if (feeder != null) feeder.setDirection(CRServo.Direction.REVERSE);
+        if (hood != null) hood.setPosition(HOOD_POSITION);
         if (turret != null) {
+            turret.setDirection(TURRET_REVERSED ? DcMotor.Direction.REVERSE : DcMotor.Direction.FORWARD);
+            turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
             // At INIT the turret must point at the HIVE (out the back of the robot). That is 0 ticks.
             turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         }
@@ -188,6 +229,7 @@ public abstract class BioBuzzAuto extends OpMode {
         follower.setStartingPose(START);
 
         telemetry.addData("Alliance", isBlue() ? "BLUE" : "RED");
+        if (missing.length() > 0) telemetry.addData("NOT FOUND in config (skipped)", missing.toString());
         telemetry.addLine("Robot centered on your alliance wall, INTAKE FACING THE WALL, turret pointing at the HIVE.");
         telemetry.update();
     }
