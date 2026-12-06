@@ -87,7 +87,7 @@ public class PDTuningWithOdometry extends OpMode {
 
     @Override
     public void init() {
-        turretServo = hardwareMap.get(Servo.class, "turret_servo");
+        servo = hardwareMap.get(Servo.class, "turret_servo");
         turret.init(hardwareMap);
         follower = Constants.create(hardwareMap);
         drive.init(hardwareMap);
