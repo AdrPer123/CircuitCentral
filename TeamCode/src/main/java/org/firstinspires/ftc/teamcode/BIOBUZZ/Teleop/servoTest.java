@@ -29,8 +29,6 @@ public class servoTest extends OpMode {
         lastDown = gamepad1.dpad_down;
 
             // Coarse: hold bumpers to sweep
-        if (gamepad1.right_bumper) pos += 0.002;
-        if (gamepad1.left_bumper)  pos -= 0.002;
 
         pos = Math.max(0, Math.min(1, pos));
         servo.setPosition(pos);

@@ -24,6 +24,7 @@ public class TeleopTest extends OpMode {
     @Override
     public void init() {
         drive.init(hardwareMap);
+        intake.init(hardwareMap);
     }
 /*
     public void start() {
@@ -43,14 +44,12 @@ public class TeleopTest extends OpMode {
        double forward = -gamepad1.left_stick_y;
        double strafe = gamepad1.left_stick_x;
        double rotate = gamepad1.right_stick_x;
-        drive.drive(forward, strafe, rotate);
-
-
-        /*
-        telemetry.addData("target power: ", outtakePowers[powerIndex]);
-        currentTargetPower = outtakePowers[powerIndex];
-        outtake.setOuttakeVelocity(currentTargetPower);
-         */
+       drive.drive(forward, strafe, rotate);
+       /*
+       telemetry.addData("target power: ", outtakePowers[powerIndex]);
+       currentTargetPower = outtakePowers[powerIndex];
+       outtake.setOuttakeVelocity(currentTargetPower);
+        */
         /*
         if (gamepad1.xWasPressed()) {
             isIntakeRaised = !isIntakeRaised;
@@ -62,7 +61,7 @@ public class TeleopTest extends OpMode {
             intake.intakeLower();
         }
          */
-        /*
+
         if (gamepad1.rightBumperWasPressed()) {
             isIntakeOn = !isIntakeOn;
         }
@@ -75,13 +74,12 @@ public class TeleopTest extends OpMode {
         else {
             intake.setIntakePow(0.0);
         }
-        */
         /*
         if (gamepad1.yWasPressed()) {
             powerIndex = (powerIndex + 1) % outtakePowers.length;
         }
-         */
-        /*
+
+
         if (gamepad1.dpadUpWasPressed()) {
             outtake.hood_servo_adjust(0.1);
         }

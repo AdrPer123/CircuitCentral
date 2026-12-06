@@ -9,7 +9,9 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Servo;
 
+import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.IntakeSetup;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.MecanumDrive;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 
@@ -20,11 +22,17 @@ public class PDTuningWithOdometry extends OpMode {
     private MecanumDrive drive = new MecanumDrive();
     private Follower follower;
     private DcMotor flywheel;
+    private IntakeSetup intake = new IntakeSetup();
+    private double intakePower = 1.0;
+    private boolean isIntakeOn;
+    double pos = 0.5;
+    boolean lastUp = false, lastDown = false;
 
     private double robotX, robotY, globalTurretAngle, robotAngle, pinpointTx, LLTx;
     // UPDATE HIVE X AND Y
     private double hiveX = 60;
     private double hiveY = 60; // position for red hive further from wall
+    private Servo servo;
     //60, 82
     //60, 60
 
@@ -79,11 +87,13 @@ public class PDTuningWithOdometry extends OpMode {
 
     @Override
     public void init() {
+        servo = hardwareMap.get(Servo.class, "servo");
         turret.init(hardwareMap);
         follower = Constants.create(hardwareMap);
         drive.init(hardwareMap);
         flywheel = hardwareMap.get(DcMotorEx.class, "flywheel");
-        flywheel.setDirection(DcMotorSimple.Direction.REVERSE);
+        flywheel.setDirection(DcMotorSimple.Direction.FORWARD);
+        intake.init(hardwareMap);
     }
 
     @Override
@@ -102,6 +112,18 @@ public class PDTuningWithOdometry extends OpMode {
         double rotate = gamepad1.right_stick_x;
         drive.drive(forward, strafe, rotate);
          */
+        if (gamepad1.rightBumperWasPressed()) {
+            isIntakeOn = !isIntakeOn;
+        }
+        if (gamepad1.aWasPressed()) {
+            intakePower = -intakePower;
+        }
+        if (isIntakeOn) {
+            intake.setIntakePow(intakePower);
+        }
+        else {
+            intake.setIntakePow(0.0);
+        }
         if (follower.pose().x() <= 72) {
             hiveX=59.0;
         }
@@ -130,6 +152,7 @@ public class PDTuningWithOdometry extends OpMode {
         globalTurretAngle = getGlobalTurretAngle(robotAngle, localTurretAngle);
         pinpointTx = getPinpointTx(robotX, robotY, globalTurretAngle);
         turret.update(true, pinpointTx, localTurretAngle);
+        /*
         if (gamepad1.bWasPressed()) {
             stepIndex = (stepIndex + 1) % stepSizes.length;
         }
@@ -147,6 +170,18 @@ public class PDTuningWithOdometry extends OpMode {
         if (gamepad1.dpadDownWasPressed()) {
             turret.setkD(turret.getkD() - stepSizes[stepIndex]);
         }
+         */
+        if (gamepad1.dpad_up && !lastUp) {     pos += 0.01;}
+        if (gamepad1.dpad_down && !lastDown) pos -= 0.01;
+        lastUp = gamepad1.dpad_up;
+        lastDown = gamepad1.dpad_down;
+
+        // Coarse: hold bumpers to sweep
+
+        pos = Math.max(0, Math.min(1, pos));
+        servo.setPosition(pos);
+        telemetry.addData("Position", "%.3f", pos);
+        telemetry.update();
 
         telemetry.addLine("-----------------------------");
 
