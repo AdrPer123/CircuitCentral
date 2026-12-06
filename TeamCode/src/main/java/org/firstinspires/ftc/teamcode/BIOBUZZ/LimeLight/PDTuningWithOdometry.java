@@ -25,6 +25,11 @@ public class PDTuningWithOdometry extends OpMode {
     private IntakeSetup intake = new IntakeSetup();
     private double intakePower = 1.0;
     private boolean isIntakeOn;
+    // Flywheel modes: Y toggles between SHOOT (forward) and HOLD (slow reverse, acts as a stopper)
+    private enum FlywheelMode { SHOOT, HOLD }
+    private static final double FLYWHEEL_SHOOT_POWER = 1.0;
+    private static final double FLYWHEEL_HOLD_POWER = -0.3; // low reverse power; raise carefully
+    private FlywheelMode flywheelMode = FlywheelMode.SHOOT;
     double pos = 0.5;
     boolean lastUp = false, lastDown = false;
 
@@ -105,7 +110,11 @@ public class PDTuningWithOdometry extends OpMode {
     @Override
     public void loop() {
         follower.update();
-        flywheel.setPower(1.0);
+        if (gamepad1.yWasPressed()) {
+            flywheelMode = (flywheelMode == FlywheelMode.HOLD) ? FlywheelMode.SHOOT : FlywheelMode.HOLD;
+        }
+        double flywheelPower = (flywheelMode == FlywheelMode.HOLD) ? FLYWHEEL_HOLD_POWER : FLYWHEEL_SHOOT_POWER;
+        flywheel.setPower(flywheelPower);
         /*
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
@@ -191,6 +200,8 @@ public class PDTuningWithOdometry extends OpMode {
 
         telemetry.addLine("-----------------------------");
 
+        telemetry.addData("Flywheel", "%s (power %.2f) (Y = toggle hold)",
+                flywheelMode, flywheelPower);
         telemetry.addData("Turret State", turret.getState());
 
         telemetry.addData("Turret Encoder Pos", turret.getCurrentPosition());
