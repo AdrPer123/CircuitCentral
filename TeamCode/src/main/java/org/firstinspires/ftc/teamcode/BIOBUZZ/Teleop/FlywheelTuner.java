@@ -4,91 +4,99 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
-import com.qualcomm.robotcore.hardware.Servo;
 
-@TeleOp
+/**
+ * Flywheel tuner. Uses OuttakeSetup, so the motor name, direction, feeder and hood are exactly
+ * what the TeleOp and autos use: the numbers you find here work there unchanged.
+ *
+ * GAMEPAD 1
+ *   X              flywheel ON / OFF (starts OFF)
+ *   Y              next target speed (900 / 1100 / 1250 / 1500 ticks/sec)
+ *   B              next step size (10 / 1 / 0.1 / 0.01)
+ *   D-pad up/down  P + / -
+ *   D-pad L/R      F + / -
+ *   A (hold)       feed a ball (release_servo)
+ *   Right stick Y  hood up / down
+ *   Back           reset the "lowest speed" reading
+ *
+ * When done, copy P and F into OuttakeSetup.java: new PIDFCoefficients(P, 0, 0, F).
+ */
+@TeleOp(name = "Flywheel Tuner", group = "Tuning")
 public class FlywheelTuner extends OpMode {
 
-    public DcMotorEx outtakeMotor;
-    public double highVelocity = 1500;
-    public double lowVelocity = 900;
-    public Servo servo;
+    private static final double[] TARGETS = {900, 1100, 1250, 1500};
+    private static final double[] STEPS = {10.0, 1.0, 0.1, 0.01};
+    /** Within this many ticks/sec of the target counts as "ready to shoot". */
+    private static final double READY_TOLERANCE = 30;
 
-    double curTargetVelocity = highVelocity;
+    private final OuttakeSetup outtake = new OuttakeSetup();
+    private DcMotorEx flywheel;
 
-    double F = 14.2600;
-    double P = 4.1100;
-    double I = 0.0;
-    double D = 0.0;
-    double[] stepSizes = {10.0, 1.0, 0.1, 0.01, 0.001, 0.0001};
-
-    int stepIndex = 0;
-//F:14.2600, P: 4.1100
+    // Start from the values OuttakeSetup uses today, so you tune from where the robot is now.
+    private double P, F;
+    private int targetIndex = TARGETS.length - 1;   // 1500
+    private int stepIndex = 1;                       // step 1.0
+    private boolean running = false;
+    private double lowestSinceReset = Double.NaN;
 
     @Override
     public void init() {
-        outtakeMotor = hardwareMap.get(DcMotorEx.class, "outtake_motor_left");
-        outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        outtakeMotor.setDirection(DcMotorEx.Direction.REVERSE);
-        PIDFCoefficients pidf = new PIDFCoefficients(P, 0, 0, F);
-        outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        servo = hardwareMap.get(Servo.class, "servo");
+        outtake.init(hardwareMap);
+        flywheel = outtake.outtakeMotor;
+        PIDFCoefficients current = flywheel.getPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER);
+        P = current.p;
+        F = current.f;
+        telemetry.addLine("Flywheel Tuner ready. Press START, then X to spin up.");
+        telemetry.addData("Starting P / F", "%.3f / %.3f (from OuttakeSetup)", P, F);
     }
-// 4.91, 16.26
 
     @Override
     public void loop() {
-        if (gamepad1.yWasPressed()) {
-            if (curTargetVelocity == highVelocity) {
-                curTargetVelocity = lowVelocity;
-            } else {
-                curTargetVelocity = highVelocity;
-            }
+        double step = STEPS[stepIndex];
+
+        if (gamepad1.xWasPressed()) { running = !running; lowestSinceReset = Double.NaN; }
+        if (gamepad1.yWasPressed()) { targetIndex = (targetIndex + 1) % TARGETS.length; lowestSinceReset = Double.NaN; }
+        if (gamepad1.bWasPressed()) stepIndex = (stepIndex + 1) % STEPS.length;
+        if (gamepad1.dpadUpWasPressed())    P += step;
+        if (gamepad1.dpadDownWasPressed())  P = Math.max(0, P - step);
+        if (gamepad1.dpadLeftWasPressed())  F += step;
+        if (gamepad1.dpadRightWasPressed()) F = Math.max(0, F - step);
+        if (gamepad1.backWasPressed()) lowestSinceReset = Double.NaN;
+
+        // Hood: small steps while the right stick is pushed (stick up = higher position value).
+        if (Math.abs(gamepad1.right_stick_y) > 0.2) {
+            double next = outtake.hood_position - gamepad1.right_stick_y * 0.005;
+            outtake.hood_servo_adjust(Math.max(0, Math.min(1, next)) - outtake.hood_position);
         }
 
+        double target = TARGETS[targetIndex];
+        flywheel.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(P, 0, 0, F));
+        outtake.setOuttakeVelocity(running ? target : 0);
 
-        if (gamepad1.bWasPressed()) {
-            stepIndex = (stepIndex + 1) % stepSizes.length;
-        }
-        if (gamepad1.dpadLeftWasPressed()) {
-            F += stepSizes[stepIndex];
-        }
-        if (gamepad1.dpadRightWasPressed()) {
-            F -= stepSizes[stepIndex];
-        }
-        if (gamepad1.dpadUpWasPressed()) {
-            P += stepSizes[stepIndex];
-        }
-        if (gamepad1.dpadDownWasPressed()) {
-            P -= stepSizes[stepIndex];
-        }
+        if (gamepad1.a) outtake.Servo_release(); else outtake.Servo_stop();
 
-        if (gamepad1.leftBumperWasPressed()) {
-            I += stepSizes[stepIndex];
-        }
-        if (gamepad1.left_trigger_pressed) {
-            I -= stepSizes[stepIndex];
-        }
+        double velocity = outtake.getOuttakeVelocity();
+        if (running && (Double.isNaN(lowestSinceReset) || velocity < lowestSinceReset)) lowestSinceReset = velocity;
+        boolean ready = running && Math.abs(velocity - target) <= READY_TOLERANCE;
 
-        if (gamepad1.rightBumperWasPressed()) {
-            D += stepSizes[stepIndex];
-        }
-        if (gamepad1.right_trigger_pressed) {
-            D -= stepSizes[stepIndex];
-        }
-        PIDFCoefficients pidf = new PIDFCoefficients(P, I, D, F);
-        outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        outtakeMotor.setVelocity(curTargetVelocity);
-        double curVelocity = outtakeMotor.getVelocity();
-        double error = curVelocity - curTargetVelocity;
-        telemetry.addData("Target Velocity", curTargetVelocity);
-        telemetry.addData("Current Velocity", "%.2f", curVelocity);
-        telemetry.addData("Error", "%.2f", error);
+        telemetry.addData("Flywheel", running ? "ON" : "OFF  (press X)");
+        telemetry.addData("Target", "%.0f ticks/sec  (Y to change)", target);
+        telemetry.addData("Current", "%.0f ticks/sec", velocity);
+        telemetry.addData("Error", "%.0f", velocity - target);
+        telemetry.addData("Ready to shoot", ready ? "YES" : "no");
+        telemetry.addData("Lowest since reset", Double.isNaN(lowestSinceReset) ? "-" : String.format("%.0f  (Back to reset)", lowestSinceReset));
         telemetry.addLine("-------------------------------");
-        telemetry.addData("Tuning P", "%.4f (D-pad U/D)", P);
-        telemetry.addData("Tuning F", "%.4f (D-pad L/R)", F);
-        telemetry.addData("Tuning I", "%.4f (D-pad U/D)", I);
-        telemetry.addData("Tuning D", "%.4f (D-pad L/R)", D);
+        telemetry.addData("P", "%.3f   (D-pad up/down)", P);
+        telemetry.addData("F", "%.3f   (D-pad left/right)", F);
+        telemetry.addData("Step size", "%s   (B to change)", step);
+        telemetry.addData("Hood", "%.3f   (right stick)", outtake.hood_position);
+        telemetry.addLine("-------------------------------");
+        telemetry.addData("Copy into OuttakeSetup", "new PIDFCoefficients(%.3f, 0, 0, %.3f)", P, F);
+    }
 
+    @Override
+    public void stop() {
+        outtake.setOuttakeVelocity(0);
+        outtake.Servo_stop();
     }
 }
