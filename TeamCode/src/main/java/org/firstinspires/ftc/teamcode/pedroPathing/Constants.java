@@ -1,65 +1,75 @@
-package org.firstinspires.ftc.teamcode.pedroPathing;
+package org.firstinspires.ftc.teamcode.BIOBUZZ.pedro;
 
-import com.pedropathing.control.PIDFCoefficients;
+import com.pedropathing.algorithm.Foresight;
+import com.pedropathing.algorithm.ForesightConfig;
+import com.pedropathing.controllers.Controller;
 import com.pedropathing.follower.Follower;
-import com.pedropathing.follower.FollowerConstants;
-import com.pedropathing.ftc.FollowerBuilder;
-import com.pedropathing.ftc.drivetrains.MecanumConstants;
-import com.pedropathing.ftc.localization.constants.PinpointConstants;
-import com.pedropathing.paths.PathConstraints;
+import com.pedropathing.math.Matrix;
+import com.pedropathing.math.Vector2D;
+import com.pedropathing.revhub.drivetrains.Mecanum;
+import com.pedropathing.revhub.drivetrains.MecanumConfig;
+import com.pedropathing.revhub.localizers.PinpointConfig;
+import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
-/**
- * Pedro Pathing setup for the robot. Every auto calls Constants.createFollower(hardwareMap).
- * Values copied from the team's tuned Constants (DarynCode branch, DECODE_Archive/pedroPathing).
- * Re-run the Tuning OpModes if the drivetrain changes.
- */
+//~/Library/Android/sdk/platform-tools/adb connect 192.168.43.1:5555
 public class Constants {
-    public static FollowerConstants followerConstants = new FollowerConstants()
-            .mass(10.68)
-            // Daryn's tuned naturalForward / naturalStrafeDeceleration (Pedro 3) are 60.48 / 78.50.
-            .forwardZeroPowerAcceleration(-60.48)
-            // Both must be NEGATIVE (the robot slows down when coasting).
-            .lateralZeroPowerAcceleration(-78.50)
-            .translationalPIDFCoefficients(new PIDFCoefficients(0.04,0, 0.001, 0.002 ))
-            ;
+    public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
+        c.frontLeftName.set("left_front_motor");
+        c.frontRightName.set("right_front_motor");
+        c.backLeftName.set("left_back_motor");
+        c.backRightName.set("right_back_motor");
+        c.frontLeftDirection.set(DcMotorSimple.Direction.FORWARD);
+        c.frontRightDirection.set(DcMotorSimple.Direction.REVERSE);
+        c.backLeftDirection.set(DcMotorSimple.Direction.FORWARD);
+        c.backRightDirection.set(DcMotorSimple.Direction.REVERSE);
+        c.manualBrakeMode.set(true);
+    });
+    public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
+        c.name.set("pinpoint");
+        c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_SWINGARM_POD);
+        c.xPodOffset.set(-0.040393701);
+        c.yPodOffset.set(-5.59055);
+        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
+        c.globalDistanceUnit.set(DistanceUnit.INCH);
+        c.offsetUnits.set(DistanceUnit.INCH);
+    });
+    public static ForesightConfig foresightConfig = new ForesightConfig(
+            c -> {
+                Controller primaryTranslationalForward = Controller.proportional(0.37744626592912);
+                Controller secondaryTranslationalForward = Controller.proportional(0.13945630971083597);
+                Controller primaryTranslationalLateral = Controller.proportional(0.7055818117021833);
+                Controller secondaryTranslationalLateral = Controller.proportional(0.26069362593071826);
 
-    public static MecanumConstants driveConstants = new MecanumConstants()
-            .maxPower(1)
-            .rightFrontMotorName("right_front_motor")
-            .rightRearMotorName("right_back_motor")
-            .leftRearMotorName("left_back_motor")
-            .leftFrontMotorName("left_front_motor")
-            // Directions and Pinpoint settings below match this season's robot
-            // (DarynCode branch: BIOBUZZ/Teleop/MecanumDrive.java and BIOBUZZ/pedro/Constants.java).
-            .leftFrontMotorDirection(DcMotorSimple.Direction.FORWARD)
-            .leftRearMotorDirection(DcMotorSimple.Direction.FORWARD)
-            .rightFrontMotorDirection(DcMotorSimple.Direction.REVERSE)
-            .rightRearMotorDirection(DcMotorSimple.Direction.REVERSE)
-            // From Daryn's tuned maxAchievableForward/StrafeVelocity.
-            .xVelocity(61.68)
-            .yVelocity(51.51);
-    public static PinpointConstants localizerConstants = new PinpointConstants()
-            // Daryn's xPodOffset / yPodOffset. Pedro passes these straight to the Pinpoint's setOffsets().
-            .forwardPodY(-0.0404)
-            .strafePodX(-5.5906)
-            .distanceUnit(DistanceUnit.INCH)
-            .hardwareMapName("pinpoint")
-            .encoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_SWINGARM_POD)
-            .forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.FORWARD)
-            .strafeEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED);
+                c.forwardTranslational.set(Controller.piecewise(secondaryTranslationalForward).put(2.5, primaryTranslationalForward));
+                c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral));
 
-    public static PathConstraints pathConstraints = new PathConstraints(0.99, 100, 1, 1);
+                c.coast.set(Controller.proportionalFeedforward(0.012285984110482725));
+                c.brake.set(Controller.proportionalFeedforward(0.010443086493910316));
 
-    public static Follower createFollower(HardwareMap hardwareMap) {
-        return new FollowerBuilder(followerConstants, hardwareMap)
-                .pathConstraints(pathConstraints)
-                .mecanumDrivetrain(driveConstants)
-                .pinpointLocalizer(localizerConstants)
-                .build();
+                c.headingFeedback.set(Controller.proportional(6.924460249826696));
+                c.headingBrakeCoefficients.set(Vector2D.cartesian(0.07477463949757844, 0.007177876965605116));
+
+                c.linearBrakeCoefficients.set(Matrix.diag(0.11361136739584467, 0.07506734488678454));
+                c.quadraticBrakeCoefficients.set(Matrix.diag(0.002044434644063948, 0.0017840613586112295));
+
+                c.maxAchievableForwardVelocity.set(74.45960435346997);
+                c.maxAchievableStrafeVelocity.set(38.54649436665094);
+                c.naturalForwardDeceleration.set(36.71709912756327);
+                c.naturalStrafeDeceleration.set(66.31635567599885);
+            }
+    );
+    public static Follower create(HardwareMap h) {
+        return new Follower(
+                new PinpointLocalizer(h, localizerConfig),
+                new Mecanum(h, drivetrainConfig),
+                new Foresight(foresightConfig)
+        );
     }
 }

@@ -1,11 +1,10 @@
 package org.firstinspires.ftc.teamcode.autos;
 
 import com.pedropathing.follower.Follower;
-import com.pedropathing.geometry.BezierCurve;
-import com.pedropathing.geometry.BezierLine;
-import com.pedropathing.geometry.Pose;
-import com.pedropathing.paths.PathChain;
-import com.pedropathing.util.Timer;
+import com.pedropathing.math.Pose;
+import com.pedropathing.api.Paths;
+import com.pedropathing.paths.Path;
+import org.firstinspires.ftc.teamcode.util.Timer;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.CRServo;
@@ -13,10 +12,10 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 
-import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 
 /**
- * BIOBUZZ auto for a TURRET robot (Pedro Pathing 2.x).
+ * BIOBUZZ auto for a TURRET robot (Pedro Pathing 3, using Daryn's Constants).
  * Same route as BioBuzz_Red_Auto.turt / BioBuzz_Blue_Auto.turt.
  *
  * The chassis NEVER rotates: it holds one heading the whole match (intake facing your side wall).
@@ -36,7 +35,6 @@ public abstract class BioBuzzAuto extends OpMode {
     // ---- Tune these for your robot -----------------------------------------
     static final double LAUNCH_TIME_S        = 1.2;  // time spent firing 4 POLLEN
     static final double FLOWER_INTAKE_S      = 0.8;  // time at a FLOWER intaking
-    static final double SWEEP_POWER          = 0.4;  // slow drive while sweeping the GARDEN
     // Flywheel speed in ticks/sec. Daryn's TeleOp presets are 1100 / 1250 / 1500: test which one scores.
     static final double LAUNCHER_VELOCITY    = 1250;
     static final double HOOD_POSITION        = 0.3;  // hood_servo position (OuttakeSetup's default)
@@ -75,7 +73,7 @@ public abstract class BioBuzzAuto extends OpMode {
     private final StringBuilder missing = new StringBuilder();
     private double aimX, aimY;
 
-    private PathChain scorePreload, toGarden, sweepGarden, scoreGarden,
+    private Path scorePreload, toGarden, sweepGarden, scoreGarden,
             toLeftFlower, toTopFlower, scoreTopFlower, park;
 
     /** Red point -> alliance pose, always at the fixed chassis heading. */
@@ -101,29 +99,21 @@ public abstract class BioBuzzAuto extends OpMode {
         aimY = isBlue() ? 144 - AIM_Y : AIM_Y;
     }
 
-    private PathChain path(BezierLine line, Pose end) {
-        return follower.pathBuilder()
-                .addPath(line)
-                .setConstantHeadingInterpolation(end.getHeading())
-                .build();
-    }
+    /** Straight line, holding the fixed chassis heading. */
+    private Path line(Pose a, Pose b) { return Paths.line(a, b).constant(b.heading()); }
 
-    private PathChain path(BezierCurve curve, Pose end) {
-        return follower.pathBuilder()
-                .addPath(curve)
-                .setConstantHeadingInterpolation(end.getHeading())
-                .build();
-    }
+    /** Bezier curve through the given control points, holding the fixed chassis heading. */
+    private Path curve(Pose... pts) { return Paths.curve(pts).constant(pts[pts.length - 1].heading()); }
 
     private void buildPaths() {
-        scorePreload   = path(new BezierLine(START, LAUNCH_START), LAUNCH_START);
-        toGarden       = path(new BezierCurve(LAUNCH_START, p(14, 40), GARDEN_APPROACH), GARDEN_APPROACH);
-        sweepGarden    = path(new BezierLine(GARDEN_APPROACH, GARDEN_END), GARDEN_END);
-        scoreGarden    = path(new BezierLine(GARDEN_END, LAUNCH_SOUTH), LAUNCH_SOUTH);
-        toLeftFlower   = path(new BezierLine(LAUNCH_SOUTH, LEFT_FLOWER), LEFT_FLOWER);
-        toTopFlower    = path(new BezierCurve(LEFT_FLOWER, p(16, 100), p(30, 134), TOP_FLOWER), TOP_FLOWER);
-        scoreTopFlower = path(new BezierLine(TOP_FLOWER, LAUNCH_NORTH), LAUNCH_NORTH);
-        park           = path(new BezierLine(LAUNCH_NORTH, PARK), PARK);
+        scorePreload   = line(START, LAUNCH_START);
+        toGarden       = curve(LAUNCH_START, p(14, 40), GARDEN_APPROACH);
+        sweepGarden    = line(GARDEN_APPROACH, GARDEN_END);
+        scoreGarden    = line(GARDEN_END, LAUNCH_SOUTH);
+        toLeftFlower   = line(LAUNCH_SOUTH, LEFT_FLOWER);
+        toTopFlower    = curve(LEFT_FLOWER, p(16, 100), p(30, 134), TOP_FLOWER);
+        scoreTopFlower = line(TOP_FLOWER, LAUNCH_NORTH);
+        park           = line(LAUNCH_NORTH, PARK);
     }
 
     // ---- Mechanisms (replace with your own subsystem calls) -----------------
@@ -147,8 +137,8 @@ public abstract class BioBuzzAuto extends OpMode {
 
     /** Turret angle (degrees from its INIT direction) that points at the HIVE. */
     private double turretAngleDeg(Pose pose) {
-        double fieldAngle = Math.atan2(aimY - pose.getY(), aimX - pose.getX());
-        double rel = Math.toDegrees(fieldAngle - pose.getHeading()) - TURRET_HOME_DEG;
+        double fieldAngle = Math.atan2(aimY - pose.y(), aimX - pose.x());
+        double rel = Math.toDegrees(fieldAngle - pose.heading()) - TURRET_HOME_DEG;
         rel = ((rel + 540) % 360) - 180; // wrap to [-180, 180)
         return Math.max(-TURRET_LIMIT_DEG, Math.min(TURRET_LIMIT_DEG, rel));
     }
@@ -162,8 +152,8 @@ public abstract class BioBuzzAuto extends OpMode {
     }
     // ------------------------------------------------------------------------
 
-    private void go(PathChain path, int next) {
-        follower.followPath(path, true);
+    private void go(Path path, int next) {
+        follower.follow(path);
         setState(next);
     }
 
@@ -172,7 +162,8 @@ public abstract class BioBuzzAuto extends OpMode {
         stateTimer.resetTimer();
     }
 
-    private boolean pathDone() { return !follower.isBusy(); }
+    /** Pedro 3: the path is finished once the follower reaches its end (it then holds there). */
+    private boolean pathDone() { return follower.atParametricEnd(); }
     private boolean waited(double s) { return stateTimer.getElapsedTimeSeconds() >= s; }
 
     private void autoUpdate() {
@@ -180,7 +171,7 @@ public abstract class BioBuzzAuto extends OpMode {
             case 0:  launcherSpinUp(); go(scorePreload, 1); break;
             case 1:  if (pathDone()) { feedOn(); setState(2); } break;                   // LaunchPreload
             case 2:  if (waited(LAUNCH_TIME_S)) { feedOff(); intakeOn(); go(toGarden, 3); } break;
-            case 3:  if (pathDone()) { follower.followPath(sweepGarden, SWEEP_POWER, true); setState(4); } break;
+            case 3:  if (pathDone()) { follower.follow(sweepGarden); setState(4); } break;
             case 4:  if (pathDone()) setState(5); break;
             case 5:  if (waited(0.3)) { go(scoreGarden, 6); } break;                       // finish intake
             case 6:  if (pathDone()) { intakeOff(); feedOn(); setState(7); } break;     // LaunchGarden
@@ -223,10 +214,10 @@ public abstract class BioBuzzAuto extends OpMode {
             turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         }
 
-        follower = Constants.createFollower(hardwareMap);
+        follower = Constants.create(hardwareMap);
         buildPoses();
         buildPaths();
-        follower.setStartingPose(START);
+        follower.setPose(START);
 
         telemetry.addData("Alliance", isBlue() ? "BLUE" : "RED");
         if (missing.length() > 0) telemetry.addData("NOT FOUND in config (skipped)", missing.toString());
@@ -243,13 +234,13 @@ public abstract class BioBuzzAuto extends OpMode {
     @Override
     public void loop() {
         follower.update();
-        Pose pose = follower.getPose();
+        Pose pose = follower.pose();
         aimTurret(pose);
         autoUpdate();
 
         telemetry.addData("State", state);
-        telemetry.addData("X", "%.1f", pose.getX());
-        telemetry.addData("Y", "%.1f", pose.getY());
+        telemetry.addData("X", "%.1f", pose.x());
+        telemetry.addData("Y", "%.1f", pose.y());
         telemetry.addData("Turret aim (deg)", "%.1f", turretAngleDeg(pose));
         telemetry.update();
     }
@@ -260,5 +251,6 @@ public abstract class BioBuzzAuto extends OpMode {
         feedOff();
         launcherOff();
         if (turret != null) turret.setPower(0);
+        if (follower != null) follower.stop();
     }
 }

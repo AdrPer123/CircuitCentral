@@ -1,10 +1,10 @@
 package org.firstinspires.ftc.teamcode.pedroPathing;
 
+import com.pedropathing.api.Paths;
 import com.pedropathing.follower.Follower;
-import com.pedropathing.geometry.BezierLine;
-import com.pedropathing.geometry.Pose;
-import com.pedropathing.paths.PathChain;
-import com.pedropathing.util.Timer;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+import org.firstinspires.ftc.teamcode.util.Timer;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
@@ -13,6 +13,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
+import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Teleop.OuttakeSetup;
 
 /**
@@ -66,7 +67,9 @@ public class BiobuzzAuto extends OpMode {
     private Limelight3A limelight;
     private Timer stateTimer, opModeTimer;
 
-    private PathChain toShoot, toPark;
+    private Path toShoot, toPark;
+    /** Heading (radians) the robot is turning to while aiming, or NaN when not turning. */
+    private double turnTarget = Double.NaN;
     private State state;
     private int shotsFired;
     private double lastRangeIn = -1;
@@ -74,7 +77,7 @@ public class BiobuzzAuto extends OpMode {
 
     @Override
     public void init() {
-        follower = Constants.createFollower(hardwareMap);
+        follower = Constants.create(hardwareMap);
         follower.setPose(startPose);
 
         outtake = new OuttakeSetup();
@@ -91,21 +94,15 @@ public class BiobuzzAuto extends OpMode {
     }
 
     private void buildPaths() {
-        toShoot = follower.pathBuilder()
-                .addPath(new BezierLine(startPose, shootPose))
-                .setLinearHeadingInterpolation(startPose.getHeading(), shootPose.getHeading())
-                .build();
-        toPark = follower.pathBuilder()
-                .addPath(new BezierLine(shootPose, parkPose))
-                .setLinearHeadingInterpolation(shootPose.getHeading(), parkPose.getHeading())
-                .build();
+        toShoot = Paths.line(startPose, shootPose).linear(startPose, shootPose);
+        toPark = Paths.line(shootPose, parkPose).linear(shootPose, parkPose);
     }
 
     @Override
     public void start() {
         opModeTimer.resetTimer();
         limelight.start();
-        follower.followPath(toShoot, true);
+        follower.follow(toShoot);
         setState(State.DRIVE_TO_SHOOT);
     }
 
@@ -122,7 +119,7 @@ public class BiobuzzAuto extends OpMode {
             case DRIVE_TO_SHOOT:
                 // Spin up while still driving so the flywheel is ready on arrival.
                 outtake.setOuttakeVelocity(SHOT_VELOCITY_TPS);
-                if (!follower.isBusy()) {
+                if (follower.atParametricEnd()) {
                     setState(State.AIM);
                 }
                 break;
@@ -133,11 +130,12 @@ public class BiobuzzAuto extends OpMode {
                 boolean aimed = haveTarget && Math.abs(lastTxDeg) <= AIM_TOLERANCE_DEG;
                 boolean timedOut = stateTimer.getElapsedTimeSeconds() > AIM_TIMEOUT_SEC;
 
-                if (haveTarget && !aimed && !follower.isTurning()) {
-                    follower.turnToDegrees(
-                            Math.toDegrees(follower.getPose().getHeading()) + lastTxDeg);
+                if (haveTarget && !aimed && !isTurning()) {
+                    // Pedro 3 has no turnTo: hold this spot at the new heading.
+                    turnTarget = follower.pose().heading() + Math.toRadians(lastTxDeg);
+                    follower.hold(follower.pose().withHeading(turnTarget));
                 }
-                if ((aimed || timedOut) && atShotSpeed() && !follower.isTurning()) {
+                if ((aimed || timedOut) && atShotSpeed() && !isTurning()) {
                     outtake.Servo_release();
                     setState(State.SHOOT);
                 }
@@ -155,7 +153,7 @@ public class BiobuzzAuto extends OpMode {
                 outtake.setOuttakeVelocity(SHOT_VELOCITY_TPS);
                 if (stateTimer.getElapsedTimeSeconds() > RECOVER_SEC) {
                     if (shotsFired >= SHOTS_TO_ATTEMPT) {
-                        follower.followPath(toPark, true);
+                        follower.follow(Paths.line(follower.pose(), parkPose).linear(follower.pose(), parkPose));
                         setState(State.DRIVE_TO_PARK);
                     } else {
                         setState(State.AIM);
@@ -166,7 +164,7 @@ public class BiobuzzAuto extends OpMode {
             case DRIVE_TO_PARK:
                 outtake.setOuttakeVelocity(0);
                 outtake.setIntakePow(0);
-                if (!follower.isBusy()) {
+                if (follower.atParametricEnd()) {
                     setState(State.DONE);
                 }
                 break;
@@ -209,6 +207,15 @@ public class BiobuzzAuto extends OpMode {
                 && Math.abs(right - SHOT_VELOCITY_TPS) <= VELOCITY_TOLERANCE_TPS;
     }
 
+    /** True while the robot is still rotating toward turnTarget (within 1.5 degrees counts as done). */
+    private boolean isTurning() {
+        if (Double.isNaN(turnTarget)) return false;
+        double err = Math.atan2(Math.sin(turnTarget - follower.pose().heading()),
+                Math.cos(turnTarget - follower.pose().heading()));
+        if (Math.abs(Math.toDegrees(err)) <= 1.5) { turnTarget = Double.NaN; return false; }
+        return true;
+    }
+
     private void setState(State next) {
         state = next;
         stateTimer.resetTimer();
@@ -219,8 +226,8 @@ public class BiobuzzAuto extends OpMode {
         telemetry.addData("auto time", "%.1f s", opModeTimer.getElapsedTimeSeconds());
         telemetry.addData("shots", "%d / %d", shotsFired, SHOTS_TO_ATTEMPT);
         telemetry.addData("pose", "x %.1f y %.1f h %.1f",
-                follower.getPose().getX(), follower.getPose().getY(),
-                Math.toDegrees(follower.getPose().getHeading()));
+                follower.pose().x(), follower.pose().y(),
+                Math.toDegrees(follower.pose().heading()));
         telemetry.addData("flywheel", "L %.0f R %.0f (target %.0f)",
                 outtake.getOuttakeVelocityLeft(), outtake.getOuttakeVelocityRight(),
                 SHOT_VELOCITY_TPS);

@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
-import com.pedropathing.util.Timer;
+import org.firstinspires.ftc.teamcode.util.Timer;
 
 public class OuttakeSetup {
     public DcMotorEx outtakeMotorLeft, outtakeMotorRight, intakeMotor;
