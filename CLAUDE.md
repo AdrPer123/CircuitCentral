@@ -100,7 +100,9 @@ expose `init(HardwareMap)` and action methods. Note: none of the current subsyst
 method yet; add one when you next touch a subsystem.
 
 **`BIOBUZZ/Teleop/`** — this season's TeleOp code:
-- `MecanumDrive` — four drive motors (`RUN_USING_ENCODER`, BRAKE, right side reversed);
+- `MecanumDrive` — four drive motors (`RUN_WITHOUT_ENCODER` because the drive motor encoder
+  cables are not plugged in; only use `RUN_USING_ENCODER` if all four are connected), BRAKE, right
+  side reversed);
   robot-centric `drive(forward, strafe, rotate)` with power normalization, `moveXY(left, right)`,
   `driveFieldRelative(forward, strafe, rotate)` and `squareWithSign()` for joystick shaping.
   **Heading for field-relative drive currently comes from the hub IMU (`imu`), not the Pinpoint**,
@@ -148,15 +150,15 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Intake lift servo | `lift_servo` | `IntakeSetup` | yes |
 | Turret motor | `turret` | `TurretMechanismTutorial`, `TurretMechanismAdvanced` | yes |
 | Limelight 3A | `limelight` | `LimelightSetup` and the LimeLight OpModes | yes |
-| Test servo | `servo` | `FlywheelTuner`, `servoTest` (test only) | yes, but generic |
+| Turret servo (D-pad up/down) | `turret_servo` | `PDTuningWithOdometry`, `servoTest`, `FlywheelTuner` (variable `turretServo`) | yes |
 | Test flywheel | `flywheel` | `servoTest`, `PDTuningWithOdometry` (test only) | yes, but generic |
 
 Flags:
 - ⚠ **Drive motor names conflict with Absolute Requirement 2**, which says `leftFront` /
   `rightFront` / `leftBack` / `rightBack`. The code uses `left_front_motor` etc. The team must decide
   which is correct and update the Driver Station config and the other side to match.
-- `servo` and `flywheel` are generic test names that don't describe a real mechanism; `flywheel`
-  probably refers to the same motor as `outtake_motor_left`.
+- `flywheel` is a generic test name that doesn't describe a real mechanism; it probably refers to
+  the same motor as `outtake_motor_left`.
 - The Pedro `ThreeWheelTuner` / `ThreeWheelIMUTuner` procedures use placeholder names (`lf`, `lr`,
   `rf`, `rr`) that don't match any device above; they are unused unless the team switches to
   three-wheel odometry.
