@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 
@@ -13,11 +14,11 @@ public class FlywheelTuner extends OpMode {
     public double highVelocity = 1500;
     public double lowVelocity = 900;
     public Servo servo;
-
+    //hi
     double curTargetVelocity = highVelocity;
 
-    double F = 14.2600;
-    double P = 4.1100;
+    double F = 16.4;
+    double P = 100.0;
     double I = 0.0;
     double D = 0.0;
     double[] stepSizes = {10.0, 1.0, 0.1, 0.01, 0.001, 0.0001};
@@ -27,12 +28,11 @@ public class FlywheelTuner extends OpMode {
 
     @Override
     public void init() {
-        outtakeMotor = hardwareMap.get(DcMotorEx.class, "outtake_motor_left");
+        outtakeMotor = hardwareMap.get(DcMotorEx.class, "flywheel");
         outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        outtakeMotor.setDirection(DcMotorEx.Direction.REVERSE);
+        outtakeMotor.setDirection(DcMotorEx.Direction.FORWARD);
         PIDFCoefficients pidf = new PIDFCoefficients(P, 0, 0, F);
         outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
-        servo = hardwareMap.get(Servo.class, "servo");
     }
 // 4.91, 16.26
 

@@ -22,7 +22,7 @@ public class servoTest extends OpMode {
     @Override
     public void loop() {
             // Fine: D-pad, one step per press
-        flywheel.setPower(1.0);
+        flywheel.setPower(0.8);
         if (gamepad1.dpad_up && !lastUp) {     pos += 0.01;}
         if (gamepad1.dpad_down && !lastDown) pos -= 0.01;
         lastUp = gamepad1.dpad_up;

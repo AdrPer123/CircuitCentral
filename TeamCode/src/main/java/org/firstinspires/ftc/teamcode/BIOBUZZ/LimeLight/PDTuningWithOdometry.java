@@ -32,7 +32,7 @@ public class PDTuningWithOdometry extends OpMode {
     // UPDATE HIVE X AND Y
     private double hiveX = 60;
     private double hiveY = 60; // position for red hive further from wall
-    private Servo servo;
+    private Servo turretServo;
     //60, 82
     //60, 60
 
@@ -52,7 +52,7 @@ public class PDTuningWithOdometry extends OpMode {
 
     private boolean LLtracking;
 
-    private final com.pedropathing.math.Pose startPose = new com.pedropathing.math.Pose(8.0, 8.0, Math.toRadians(0)); //NOT UPDATED
+    private final com.pedropathing.math.Pose startPose = new com.pedropathing.math.Pose(7.1063, 8.7952756, Math.toRadians(0));
 
     private final TurretMechanismAdvanced turret = new TurretMechanismAdvanced();
 
@@ -105,7 +105,7 @@ public class PDTuningWithOdometry extends OpMode {
     @Override
     public void loop() {
         follower.update();
-        flywheel.setPower(1.0);
+        flywheel.setPower(0.7);
         /*
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
@@ -114,6 +114,11 @@ public class PDTuningWithOdometry extends OpMode {
          */
         if (gamepad1.rightBumperWasPressed()) {
             isIntakeOn = !isIntakeOn;
+            //turret.setkV(turret.getkV() + stepSizes[stepIndex]);
+        }
+        if (gamepad1.leftBumperWasPressed()) {
+            isIntakeOn = !isIntakeOn;
+            //turret.setkV(turret.getkV() - stepSizes[stepIndex]);
         }
         if (gamepad1.aWasPressed()) {
             intakePower = -intakePower;
@@ -152,7 +157,6 @@ public class PDTuningWithOdometry extends OpMode {
         globalTurretAngle = getGlobalTurretAngle(robotAngle, localTurretAngle);
         pinpointTx = getPinpointTx(robotX, robotY, globalTurretAngle);
         turret.update(true, pinpointTx, localTurretAngle);
-        /*
         if (gamepad1.bWasPressed()) {
             stepIndex = (stepIndex + 1) % stepSizes.length;
         }
@@ -170,24 +174,28 @@ public class PDTuningWithOdometry extends OpMode {
         if (gamepad1.dpadDownWasPressed()) {
             turret.setkD(turret.getkD() - stepSizes[stepIndex]);
         }
-         */
+
+        /*
         if (gamepad1.dpad_up && !lastUp) {     pos += 0.01;}
         if (gamepad1.dpad_down && !lastDown) pos -= 0.01;
         lastUp = gamepad1.dpad_up;
         lastDown = gamepad1.dpad_down;
+         */
 
         // Coarse: hold bumpers to sweep
 
         pos = Math.max(0, Math.min(1, pos));
-        servo.setPosition(pos);
+        turretServo.setPosition(pos);
         telemetry.addData("Position", "%.3f", pos);
-        telemetry.update();
 
         telemetry.addLine("-----------------------------");
-
+        /*
         telemetry.addData("Tuning P", "%.5f (D-Pad L/R)", turret.getkP());
         telemetry.addData("Tuning D", "%.5f (D-Pad U/D)", turret.getkD());
+        telemetry.addData("Tuning Kv", "%.5f (Bumper R/L", turret.getkV());
         telemetry.addData("Step Size", "%.5f (B Button)", stepSizes[stepIndex]);
+
+         */
 
         telemetry.addLine("-----------------------------");
 
@@ -200,5 +208,6 @@ public class PDTuningWithOdometry extends OpMode {
         telemetry.addData("LOCAL TURRET ANGLE", localTurretAngle);
         telemetry.addData("GLOBAL TURRET ANGLE", globalTurretAngle);
         telemetry.addData("pinpointTX", pinpointTx);
+        telemetry.update();
     }
 }

@@ -17,15 +17,15 @@ public class TurretMechanismAdvanced {
 
     public static DcMotorEx turret;
 
-    private double kP = 0.09;
+    private double kP = 0.03;
     private double kD = 0.0010;
-    private double kV = 0.005;
+    private double kV = 0.04;
 
     private double error;
 
     private final double goalX = 0;
     private final double angleTolerance = 0.2;
-    private final double MAX_POWER = 0.6;
+    private final double MAX_POWER = 1.0;
 
     private static final boolean REVERSE_MOTOR = true;
 
@@ -64,10 +64,10 @@ public class TurretMechanismAdvanced {
         }
 
 
-        if (localturretAngle + tx >= 360) {
+        if (localturretAngle + tx >= 150) {
             error = tx - 360;
         }
-        else if (localturretAngle + tx <= -360){
+        else if (localturretAngle + tx <= -240){
             error = tx + 360;
         }
         else {
