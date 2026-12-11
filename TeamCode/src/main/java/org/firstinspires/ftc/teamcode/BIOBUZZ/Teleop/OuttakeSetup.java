@@ -16,14 +16,14 @@ public class OuttakeSetup {
 
     public void init(HardwareMap hwMap) {
         // Initialize motors
-        release_servo = hwMap.get(CRServo.class, "release_servo");
-        hood_servo = hwMap.get(Servo.class, "hood_servo");
-        hood_servo.scaleRange(0.0, 1.0); //SET VALUES WHEN WE HAVE TESTED
-        release_servo.setDirection(CRServo.Direction.REVERSE);
-        outtakeMotor = hwMap.get(DcMotorEx.class, "outtake_motor_left");
+        //release_servo = hwMap.get(CRServo.class, "release_servo");
+        //hood_servo = hwMap.get(Servo.class, "hood_servo");
+        //hood_servo.scaleRange(0.0, 1.0); //SET VALUES WHEN WE HAVE TESTED
+        //release_servo.setDirection(CRServo.Direction.REVERSE);
+        outtakeMotor = hwMap.get(DcMotorEx.class, "flywheel");
         outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         outtakeMotor.setDirection(DcMotorEx.Direction.FORWARD);
-        PIDFCoefficients pidf = new PIDFCoefficients(75.11, 0, 0, 13.4600);
+        PIDFCoefficients pidf = new PIDFCoefficients(100.0, 0, 0, 16.4);
         outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
     }
 
@@ -34,13 +34,14 @@ public class OuttakeSetup {
     public void setOuttakeVelocity(double ticksPerSecond) {
         outtakeMotor.setVelocity(ticksPerSecond);
     }
+    /*
     public void Servo_release() {
         release_servo.setPower(1.0);
     }
-
     public void Servo_stop() {
         release_servo.setPower(0.0);
     }
+
 
     public void hood_servo_max() {
         hood_servo.setPosition(1.0);
@@ -53,10 +54,13 @@ public class OuttakeSetup {
         hood_servo.setPosition(hood_position);
     }
 
+
     //extra
     public void hood_reset() { // If adjustable hood not working
         hood_servo.setPosition(0.67); //FIND CORRECT VALUE LATER
     }
+
+     */
 
     public double getOuttakeVelocity() {
         return outtakeMotor.getVelocity();

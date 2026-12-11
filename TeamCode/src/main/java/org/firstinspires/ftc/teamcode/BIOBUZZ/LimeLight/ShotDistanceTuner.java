@@ -39,14 +39,13 @@ import java.util.Locale;
  *   X                            flywheel ON / OFF
  *   D-pad up / down              flywheel speed + / - (by the step size)
  *   B                            step size: 100 / 25 / 5 ticks/sec
- *   D-pad left / right           hood - / +
  *   Right bumper                 intake ON / OFF
- *   A (hold)                     stopper OUT + feed a ball into the flywheel (release = stopper IN)
- *   Y                            SAVE a data point (distance, speed, hood)
+ *   A (hold)                     stopper OUT so balls reach the flywheel (release = stopper IN)
+ *   Y                            SAVE a data point (distance, speed)
  *   Back                         delete the last saved point
  *   Left bumper                  flower opener arms UP / DOWN
  *
- * SERVO TUNE mode (feeder off, intake/flywheel keep their current state; sticks still drive)
+ * SERVO TUNE mode (intake/flywheel keep their current state; sticks still drive)
  *   Left bumper          flower arms UP / DOWN
  *   D-pad up / down      left flower arm + / -
  *   Y / A                right flower arm + / -
@@ -68,7 +67,6 @@ public class ShotDistanceTuner extends OpMode {
     // -------------------------------------------------------------------------------------------
 
     private static final double[] SPEED_STEPS = {100, 25, 5};
-    private static final double HOOD_STEP = 0.01;
     private static final double MAX_SPEED = 2400;   // goBILDA 6000 RPM cannot hold much more under load
     /** Within this many ticks/sec of the target counts as "ready to shoot". */
     private static final double READY_TOLERANCE = 30;
@@ -88,7 +86,7 @@ public class ShotDistanceTuner extends OpMode {
     private boolean flywheelOn = false;
     private boolean intakeOn = false;
     private boolean tuneMode = false;   // right stick button toggles SERVO TUNE mode
-    private final List<double[]> points = new ArrayList<>();   // {distance, targetSpeed, actualSpeed, hood}
+    private final List<double[]> points = new ArrayList<>();   // {distance, targetSpeed, actualSpeed}
     private String saveStatus = "";
 
     @Override
@@ -125,7 +123,7 @@ public class ShotDistanceTuner extends OpMode {
         // ---- Distance to the goal (same as PDTuningWithOdometry) ----
         Pose pose = follower.pose();
         hiveX = pose.x() <= 72 ? 59.0 : 85.0;
-        hiveY = pose.y() <= 72 ? 55.0 : 89.0;
+        hiveY = pose.y() <= 72 ? 56.0 : 90.0;
         double distance = Math.hypot(hiveX - pose.x(), hiveY - pose.y());
 
         // ---- Turret auto-aim at the goal (same as PDTuningWithOdometry) ----
@@ -147,25 +145,22 @@ public class ShotDistanceTuner extends OpMode {
             // ---- SERVO TUNE mode ----
             flowerOpener.handleTuningInput(gamepad1); // D-pad up/down, Y/A, B
             stopper.handleTuningInput(gamepad1);      // RB, D-pad right/left, X
-            outtake.Servo_stop();                     // never feed while tuning
             // Read and discard so these presses don't fire after leaving tune mode
             gamepad1.backWasPressed();
             gamepad1.aWasReleased();
         } else {
-            // ---- SHOOT mode: flywheel speed and hood ----
+            // ---- SHOOT mode: flywheel speed ----
             if (gamepad1.xWasPressed()) flywheelOn = !flywheelOn;
             if (gamepad1.bWasPressed()) stepIndex = (stepIndex + 1) % SPEED_STEPS.length;
             if (gamepad1.dpadUpWasPressed()) targetSpeed = Math.min(MAX_SPEED, targetSpeed + SPEED_STEPS[stepIndex]);
             if (gamepad1.dpadDownWasPressed()) targetSpeed = Math.max(0, targetSpeed - SPEED_STEPS[stepIndex]);
-            if (gamepad1.dpadRightWasPressed()) setHood(outtake.hood_position + HOOD_STEP);
-            if (gamepad1.dpadLeftWasPressed()) setHood(outtake.hood_position - HOOD_STEP);
 
-            // ---- Intake and feeder ----
+            // ---- Intake and stopper ----
             if (gamepad1.rightBumperWasPressed()) intakeOn = !intakeOn;
-            // Holding A opens the stopper and feeds; letting go closes the stopper again.
+            // Holding A opens the stopper so balls reach the flywheel; letting go closes it.
+            // (No release/feeder servo on the robot.)
             if (gamepad1.aWasPressed()) stopper.open();
             if (gamepad1.aWasReleased()) stopper.close();
-            if (gamepad1.a) outtake.Servo_release(); else outtake.Servo_stop();
         }
 
         outtake.setOuttakeVelocity(flywheelOn ? targetSpeed : 0);
@@ -176,7 +171,7 @@ public class ShotDistanceTuner extends OpMode {
         // ---- Record data points (SHOOT mode only) ----
         if (!tuneMode) {
             if (gamepad1.yWasPressed()) {
-                points.add(new double[]{distance, targetSpeed, actualSpeed, outtake.hood_position});
+                points.add(new double[]{distance, targetSpeed, actualSpeed});
                 saveCsv();
             }
             if (gamepad1.backWasPressed() && !points.isEmpty()) {
@@ -193,7 +188,6 @@ public class ShotDistanceTuner extends OpMode {
         telemetry.addData("Target speed", "%.0f ticks/sec  (D-pad up/down, step %.0f with B)", targetSpeed, SPEED_STEPS[stepIndex]);
         telemetry.addData("Actual speed", "%.0f ticks/sec", actualSpeed);
         telemetry.addData("Ready to shoot", ready ? "YES" : "no");
-        telemetry.addData("Hood", "%.2f  (D-pad left/right)", outtake.hood_position);
         telemetry.addLine("-----------------------------");
         telemetry.addData("Robot", "x %.1f  y %.1f  heading %.1f deg", pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         telemetry.addData("Goal point", "(%.0f, %.0f)", hiveX, hiveY);
@@ -203,23 +197,17 @@ public class ShotDistanceTuner extends OpMode {
         stopper.addTelemetry(telemetry); // gp1 A opens while held; gp2 RB toggles
         telemetry.addLine("-----------------------------");
         telemetry.addLine(String.format(Locale.US, "SAVED POINTS: %d   (Y = save, Back = undo)  %s", points.size(), saveStatus));
-        telemetry.addLine("distance, speed   [hood]");
+        telemetry.addLine("distance, speed");
         for (int i = Math.max(0, points.size() - POINTS_SHOWN); i < points.size(); i++) {
             double[] p = points.get(i);
-            telemetry.addLine(String.format(Locale.US, "%.1f, %.0f   [%.2f]", p[0], p[1], p[3]));
+            telemetry.addLine(String.format(Locale.US, "%.1f, %.0f", p[0], p[1]));
         }
     }
 
     @Override
     public void stop() {
         outtake.setOuttakeVelocity(0);
-        outtake.Servo_stop();
         intake.setIntakePow(0);
-    }
-
-    private void setHood(double position) {
-        double clamped = Math.max(0, Math.min(1, position));
-        outtake.hood_servo_adjust(clamped - outtake.hood_position);
     }
 
     private static File csvFile() {
@@ -229,9 +217,9 @@ public class ShotDistanceTuner extends OpMode {
     /** Rewrites the whole file each time, so an undo is reflected too. */
     private void saveCsv() {
         try (FileWriter out = new FileWriter(csvFile(), false)) {
-            out.write("distance_in,target_speed,actual_speed,hood\n");
+            out.write("distance_in,target_speed,actual_speed\n");
             for (double[] p : points) {
-                out.write(String.format(Locale.US, "%.2f,%.0f,%.0f,%.3f\n", p[0], p[1], p[2], p[3]));
+                out.write(String.format(Locale.US, "%.2f,%.0f,%.0f\n", p[0], p[1], p[2]));
             }
             saveStatus = "(saved to file)";
         } catch (IOException e) {

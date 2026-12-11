@@ -27,7 +27,7 @@ public class FlywheelTuner extends OpMode {
 
     @Override
     public void init() {
-        outtakeMotor = hardwareMap.get(DcMotorEx.class, "outtake_motor_left");
+        outtakeMotor = hardwareMap.get(DcMotorEx.class, "flywheel");
         outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         outtakeMotor.setDirection(DcMotorEx.Direction.REVERSE);
         PIDFCoefficients pidf = new PIDFCoefficients(P, 0, 0, F);

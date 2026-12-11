@@ -107,8 +107,9 @@ method yet; add one when you next touch a subsystem.
   `driveFieldRelative(forward, strafe, rotate)` and `squareWithSign()` for joystick shaping.
   **Heading for field-relative drive currently comes from the hub IMU (`imu`), not the Pinpoint**,
   which conflicts with Absolute Requirement 3.
-- `OuttakeSetup` — single flywheel `outtake_motor_left` (velocity control in ticks/sec, PIDF
-  `75.11, 0, 0, 13.46`), continuous-rotation `release_servo`, `hood_servo` (adjustable position).
+- `OuttakeSetup` — single flywheel `flywheel` (velocity control in ticks/sec, PIDF
+  `100, 0, 0, 16.4`). The `release_servo` and `hood_servo` code is commented out because the
+  robot has neither; balls reach the flywheel when the `Stopper` opens.
 - `IntakeSetup` — two intake motors (`intake_motor_left/right`, right reversed) and the intake
   `lift_servo` (`intakeLift()` / `intakeLower()`).
 - `TeleopTest` (`@TeleOp`) — current main test TeleOp. Only initializes `MecanumDrive` and runs
@@ -149,9 +150,7 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Back right drive | `right_back_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
 | Pinpoint (I2C 0) | `pinpoint` | `Teleop/Localization`, `pedro/Constants` | yes |
 | Hub IMU | `imu` | `MecanumDrive`, AprilTag test OpModes | yes |
-| Flywheel | `outtake_motor_left` | `OuttakeSetup`, `FlywheelTuner` | yes |
-| Release servo (CR) | `release_servo` | `OuttakeSetup` | yes |
-| Hood servo | `hood_servo` | `OuttakeSetup` | yes |
+| Flywheel | `flywheel` | `OuttakeSetup` (so `ShotDistanceTuner`), `FlywheelTuner`, `servoTest`, `PDTuningWithOdometry` | yes |
 | Intake motors | `intake_motor_left`, `intake_motor_right` | `IntakeSetup` | yes |
 | Intake lift servo | `lift_servo` | `IntakeSetup` | yes |
 | Turret motor | `turret` | `TurretMechanismTutorial`, `TurretMechanismAdvanced` | yes |
@@ -159,14 +158,13 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Turret servo (D-pad up/down) | `turret_servo` | `PDTuningWithOdometry`, `servoTest`, `FlywheelTuner` (variable `turretServo`) | yes |
 | Flower opener arms | `left_flower_arm`, `right_right_arm` | `FlowerOpener` (used by `PDTuningWithOdometry` [X] and `ShotDistanceTuner` [LB]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
 | Ball stopper servo | `stopper` | `Stopper` (used by `PDTuningWithOdometry` [B] and `ShotDistanceTuner` [hold A]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
-| Test flywheel | `flywheel` | `servoTest`, `PDTuningWithOdometry` (test only) | yes, but generic |
 
 Flags:
 - ⚠ **Drive motor names conflict with Absolute Requirement 2**, which says `leftFront` /
   `rightFront` / `leftBack` / `rightBack`. The code uses `left_front_motor` etc. The team must decide
   which is correct and update the Driver Station config and the other side to match.
-- `flywheel` is a generic test name that doesn't describe a real mechanism; it probably refers to
-  the same motor as `outtake_motor_left`.
+- The flywheel was renamed from `outtake_motor_left` to `flywheel` (Daryn, Dec 2026) to match the
+  Driver Station config.
 - The Pedro `ThreeWheelTuner` / `ThreeWheelIMUTuner` procedures use placeholder names (`lf`, `lr`,
   `rf`, `rr`) that don't match any device above; they are unused unless the team switches to
   three-wheel odometry.
