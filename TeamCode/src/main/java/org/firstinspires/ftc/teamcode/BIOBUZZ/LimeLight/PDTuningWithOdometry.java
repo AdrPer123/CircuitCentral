@@ -11,8 +11,10 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 
+import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.FlowerOpener;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.IntakeSetup;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.MecanumDrive;
+import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.Stopper;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 
 @TeleOp
@@ -23,13 +25,11 @@ public class PDTuningWithOdometry extends OpMode {
     private Follower follower;
     private DcMotor flywheel;
     private IntakeSetup intake = new IntakeSetup();
+    private FlowerOpener flowerOpener = new FlowerOpener(); // X toggles arms up/down
+    private Stopper stopper = new Stopper(); // B toggles ball stopper in/out
     private double intakePower = 1.0;
     private boolean isIntakeOn;
-    // Flywheel modes: Y toggles between SHOOT (forward) and HOLD (slow reverse, acts as a stopper)
-    private enum FlywheelMode { SHOOT, HOLD }
     private static final double FLYWHEEL_SHOOT_POWER = 1.0;
-    private static final double FLYWHEEL_HOLD_POWER = -0.3; // low reverse power; raise carefully
-    private FlywheelMode flywheelMode = FlywheelMode.SHOOT;
     double pos = 0.5;
     boolean lastUp = false, lastDown = false;
 
@@ -99,28 +99,36 @@ public class PDTuningWithOdometry extends OpMode {
         flywheel = hardwareMap.get(DcMotorEx.class, "flywheel");
         flywheel.setDirection(DcMotorSimple.Direction.FORWARD);
         intake.init(hardwareMap);
+        flowerOpener.init(hardwareMap);
+        stopper.init(hardwareMap);
     }
 
     @Override
     public void start() {
         turret.start();
         follower.setPose(startPose);
+        flowerOpener.raise(); // arms start straight up
+        stopper.close(); // stopper starts IN so pre-loaded balls stay put
     }
 
     @Override
     public void loop() {
         follower.update();
-        if (gamepad1.yWasPressed()) {
-            flywheelMode = (flywheelMode == FlywheelMode.HOLD) ? FlywheelMode.SHOOT : FlywheelMode.HOLD;
-        }
-        double flywheelPower = (flywheelMode == FlywheelMode.HOLD) ? FLYWHEEL_HOLD_POWER : FLYWHEEL_SHOOT_POWER;
-        flywheel.setPower(flywheelPower);
+        flywheel.setPower(FLYWHEEL_SHOOT_POWER);
         /*
         double forward = -gamepad1.left_stick_y;
         double strafe = gamepad1.left_stick_x;
         double rotate = gamepad1.right_stick_x;
         drive.drive(forward, strafe, rotate);
          */
+        if (gamepad1.xWasPressed()) {
+            flowerOpener.toggle();
+        }
+        flowerOpener.handleTuningInput(gamepad2);
+        if (gamepad1.bWasPressed()) {
+            stopper.toggle();
+        }
+        stopper.handleTuningInput(gamepad2);
         if (gamepad1.rightBumperWasPressed()) {
             isIntakeOn = !isIntakeOn;
         }
@@ -200,8 +208,9 @@ public class PDTuningWithOdometry extends OpMode {
 
         telemetry.addLine("-----------------------------");
 
-        telemetry.addData("Flywheel", "%s (power %.2f) (Y = toggle hold)",
-                flywheelMode, flywheelPower);
+        telemetry.addData("Flywheel power", "%.2f", FLYWHEEL_SHOOT_POWER);
+        flowerOpener.addTelemetry(telemetry); // X toggles; gamepad2 tunes positions
+        stopper.addTelemetry(telemetry); // B toggles; gamepad2 D-pad L/R tunes
         telemetry.addData("Turret State", turret.getState());
 
         telemetry.addData("Turret Encoder Pos", turret.getCurrentPosition());

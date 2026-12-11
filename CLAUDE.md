@@ -113,6 +113,12 @@ method yet; add one when you next touch a subsystem.
   `lift_servo` (`intakeLift()` / `intakeLower()`).
 - `TeleopTest` (`@TeleOp`) — current main test TeleOp. Only initializes `MecanumDrive` and runs
   robot-centric drive on gamepad1; the intake/outtake/hood controls are commented out.
+- `FlowerOpener` — two arm servos (`left_flower_arm`, `right_right_arm`) that swing from straight up to just
+  above the floor to open a FLOWER (`raise()` / `lower()` / `toggle()`). UP/DOWN positions are
+  placeholders until tuned on the robot; DOWN must never touch the floor.
+- `Stopper` — ball stopper servo (`stopper`) on a short rack and spur gear: counterclockwise = IN
+  (blocks balls), clockwise = OUT (`close()` / `open()` / `toggle()`). IN/OUT are placeholders
+  until tuned; don't drive the rack into its end stops.
 - `FlywheelTuner`, `servoTest` (`@TeleOp`) — tuning/test OpModes.
 
 **`BIOBUZZ/LimeLight/`** — Limelight 3A and turret aiming:
@@ -151,6 +157,8 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Turret motor | `turret` | `TurretMechanismTutorial`, `TurretMechanismAdvanced` | yes |
 | Limelight 3A | `limelight` | `LimelightSetup` and the LimeLight OpModes | yes |
 | Turret servo (D-pad up/down) | `turret_servo` | `PDTuningWithOdometry`, `servoTest`, `FlywheelTuner` (variable `turretServo`) | yes |
+| Flower opener arms | `left_flower_arm`, `right_right_arm` | `FlowerOpener` (used by `PDTuningWithOdometry` [X] and `ShotDistanceTuner` [LB]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
+| Ball stopper servo | `stopper` | `Stopper` (used by `PDTuningWithOdometry` [B] and `ShotDistanceTuner` [hold A]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
 | Test flywheel | `flywheel` | `servoTest`, `PDTuningWithOdometry` (test only) | yes, but generic |
 
 Flags:
