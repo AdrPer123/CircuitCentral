@@ -16,7 +16,7 @@ public class servoTest extends OpMode {
     @Override
     public void init() {
         turretServo = hardwareMap.get(Servo.class, "turret_servo");
-        flywheel = hardwareMap.get(DcMotor.class, "flywheel");
+        flywheel = hardwareMap.get(DcMotor.class, "flywheel_motor");
         flywheel.setDirection(DcMotorSimple.Direction.FORWARD);
     }
     @Override

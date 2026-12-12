@@ -40,7 +40,7 @@ public class TurretMechanismAdvanced {
     private final ElapsedTime timer = new ElapsedTime();
 
     public void init(HardwareMap hwMap) {
-        turret = hwMap.get(DcMotorEx.class, "turret");
+        turret = hwMap.get(DcMotorEx.class, "turret_motor");
         turret.setDirection(REVERSE_MOTOR ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
         turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         turret.setMode(DcMotorEx.RunMode.STOP_AND_RESET_ENCODER);

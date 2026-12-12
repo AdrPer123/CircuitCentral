@@ -18,8 +18,8 @@ public class IntakeSetup {
         //intake_lift_servo = hwMap.get(Servo.class, "lift_servo");
         //intake_lift_servo.setDirection(Servo.Direction.FORWARD);
         //intake_lift_servo.scaleRange(0.0, 1.0); //SET RANGE AFTER TESTING
-        intakeMotorLeft = hwMap.get(DcMotor.class, "intake_motor_left");
-        intakeMotorRight = hwMap.get(DcMotor.class, "intake_motor_right");
+        intakeMotorLeft = hwMap.get(DcMotor.class, "left_intake_motor");
+        intakeMotorRight = hwMap.get(DcMotor.class, "right_intake_motor");
         intakeMotorLeft.setDirection(DcMotor.Direction.REVERSE);
         intakeMotorRight.setDirection(DcMotor.Direction.FORWARD);
         intakeMotorLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);

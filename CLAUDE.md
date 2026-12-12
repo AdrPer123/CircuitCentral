@@ -46,7 +46,7 @@ These rules are non-negotiable. Do not deviate from them without explicit approv
 
    **Hardware map naming rule: snake_case.** Every *new* device name passed to
    `hardwareMap.get(...)` must be lowercase snake_case, matching the Driver Station configuration
-   exactly (e.g. `outtake_motor_left`, `intake_motor`, `hood_servo`, `pinpoint`). The drive motor
+   exactly (e.g. `flywheel_motor`, `left_intake_motor`, `stopper_servo`, `pinpoint`). The drive motor
    names above are the one existing exception; do not rename them unless the team asks, because
    the code and the Driver Station configuration must be changed together. When adding a new
    device, tell the team the exact name to enter in the Driver Station configuration.
@@ -107,24 +107,24 @@ method yet; add one when you next touch a subsystem.
   `driveFieldRelative(forward, strafe, rotate)` and `squareWithSign()` for joystick shaping.
   **Heading for field-relative drive currently comes from the hub IMU (`imu`), not the Pinpoint**,
   which conflicts with Absolute Requirement 3.
-- `OuttakeSetup` — single flywheel `flywheel` (velocity control in ticks/sec, PIDF
+- `OuttakeSetup` — single flywheel `flywheel_motor` (velocity control in ticks/sec, PIDF
   `100, 0, 0, 16.4`). The `release_servo` and `hood_servo` code is commented out because the
   robot has neither; balls reach the flywheel when the `Stopper` opens.
-- `IntakeSetup` — two intake motors (`intake_motor_left/right`, right reversed) and the intake
+- `IntakeSetup` — two intake motors (`left_intake_motor` / `right_intake_motor`) and the intake
   `lift_servo` (`intakeLift()` / `intakeLower()`).
 - `TeleopTest` (`@TeleOp`) — current main test TeleOp. Only initializes `MecanumDrive` and runs
   robot-centric drive on gamepad1; the intake/outtake/hood controls are commented out.
-- `FlowerOpener` — two arm servos (`left_flower_arm`, `right_right_arm`) that swing from straight up to just
+- `FlowerOpener` — two arm servos (`left_flower_servo`, `right_flower_servo`) that swing from straight up to just
   above the floor to open a FLOWER (`raise()` / `lower()` / `toggle()`). UP/DOWN positions are
   placeholders until tuned on the robot; DOWN must never touch the floor.
-- `Stopper` — ball stopper servo (`stopper`) on a short rack and spur gear: counterclockwise = IN
+- `Stopper` — ball stopper servo (`stopper_servo`) on a short rack and spur gear: counterclockwise = IN
   (blocks balls), clockwise = OUT (`close()` / `open()` / `toggle()`). IN/OUT are placeholders
   until tuned; don't drive the rack into its end stops.
 - `FlywheelTuner`, `servoTest` (`@TeleOp`) — tuning/test OpModes.
 
 **`BIOBUZZ/LimeLight/`** — Limelight 3A and turret aiming:
 - `LimelightSetup` — Limelight wrapper (`limelight`).
-- `TurretMechanismTutorial`, `TurretMechanismAdvanced` — turret motor (`turret`) control classes.
+- `TurretMechanismTutorial`, `TurretMechanismAdvanced` — turret motor (`turret_motor`) control classes.
 - `TurretTrackingLL`, `TurretTrackingLLandPinpoint`, `limelightAlignmentTurretAdvanced`,
   `PDTuningWithOdometry` (`@TeleOp`) — turret tracking / tuning OpModes (some use Pedro).
 - `AprilTagLimelightTest`, `AprilTagLimelightPoseTest` — AprilTag test OpModes.
@@ -150,21 +150,23 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Back right drive | `right_back_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
 | Pinpoint (I2C 0) | `pinpoint` | `Teleop/Localization`, `pedro/Constants` | yes |
 | Hub IMU | `imu` | `MecanumDrive`, AprilTag test OpModes | yes |
-| Flywheel | `flywheel` | `OuttakeSetup` (so `ShotDistanceTuner`), `FlywheelTuner`, `servoTest`, `PDTuningWithOdometry` | yes |
-| Intake motors | `intake_motor_left`, `intake_motor_right` | `IntakeSetup` | yes |
+| Flywheel | `flywheel_motor` | `OuttakeSetup` (so `ShotDistanceTuner`), `FlywheelTuner`, `servoTest`, `PDTuningWithOdometry` | yes |
+| Intake motors | `left_intake_motor`, `right_intake_motor` | `IntakeSetup` | yes |
 | Intake lift servo | `lift_servo` | `IntakeSetup` | yes |
-| Turret motor | `turret` | `TurretMechanismTutorial`, `TurretMechanismAdvanced` | yes |
+| Turret motor | `turret_motor` | `TurretMechanismTutorial`, `TurretMechanismAdvanced` | yes |
 | Limelight 3A | `limelight` | `LimelightSetup` and the LimeLight OpModes | yes |
 | Turret servo (D-pad up/down) | `turret_servo` | `PDTuningWithOdometry`, `servoTest`, `FlywheelTuner` (variable `turretServo`) | yes |
-| Flower opener arms | `left_flower_arm`, `right_right_arm` | `FlowerOpener` (used by `PDTuningWithOdometry` [X] and `ShotDistanceTuner` [LB]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
-| Ball stopper servo | `stopper` | `Stopper` (used by `PDTuningWithOdometry` [B] and `ShotDistanceTuner` [hold A]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
+| Flower opener arms | `left_flower_servo`, `right_flower_servo` | `FlowerOpener` (used by `PDTuningWithOdometry` [X] and `ShotDistanceTuner` [LB]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
+| Ball stopper servo | `stopper_servo` | `Stopper` (used by `PDTuningWithOdometry` [B] and `ShotDistanceTuner` [hold A]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
 
 Flags:
 - ⚠ **Drive motor names conflict with Absolute Requirement 2**, which says `leftFront` /
   `rightFront` / `leftBack` / `rightBack`. The code uses `left_front_motor` etc. The team must decide
   which is correct and update the Driver Station config and the other side to match.
-- The flywheel was renamed from `outtake_motor_left` to `flywheel` (Daryn, Dec 2026) to match the
-  Driver Station config.
+- Dec 2026 rename (pattern: side, then part, then `_motor`/`_servo`): `turret`→`turret_motor`,
+  `flywheel`→`flywheel_motor`, `intake_motor_left/right`→`left/right_intake_motor`,
+  `stopper`→`stopper_servo`, `left/right_flower_arm`→`left/right_flower_servo`. The matching Driver
+  Station config is `biobuzz_robot` on the Control Hub; older configs still use the old names.
 - The Pedro `ThreeWheelTuner` / `ThreeWheelIMUTuner` procedures use placeholder names (`lf`, `lr`,
   `rf`, `rr`) that don't match any device above; they are unused unless the team switches to
   three-wheel odometry.

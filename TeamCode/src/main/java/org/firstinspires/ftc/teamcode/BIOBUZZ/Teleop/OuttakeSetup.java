@@ -20,7 +20,7 @@ public class OuttakeSetup {
         //hood_servo = hwMap.get(Servo.class, "hood_servo");
         //hood_servo.scaleRange(0.0, 1.0); //SET VALUES WHEN WE HAVE TESTED
         //release_servo.setDirection(CRServo.Direction.REVERSE);
-        outtakeMotor = hwMap.get(DcMotorEx.class, "flywheel");
+        outtakeMotor = hwMap.get(DcMotorEx.class, "flywheel_motor");
         outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         outtakeMotor.setDirection(DcMotorEx.Direction.FORWARD);
         PIDFCoefficients pidf = new PIDFCoefficients(100.0, 0, 0, 16.4);

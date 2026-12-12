@@ -57,7 +57,7 @@ public class PDTuningWithOdometry extends OpMode {
 
     private boolean LLtracking;
 
-    private final com.pedropathing.math.Pose startPose = new com.pedropathing.math.Pose(8.0, 8.0, Math.toRadians(0)); //NOT UPDATED
+    private final com.pedropathing.math.Pose startPose = new com.pedropathing.math.Pose(8.875, 8.875, Math.toRadians(0)); // half of 17.75 in = flush in corner
 
     private final TurretMechanismAdvanced turret = new TurretMechanismAdvanced();
 
@@ -96,7 +96,7 @@ public class PDTuningWithOdometry extends OpMode {
         turret.init(hardwareMap);
         follower = Constants.create(hardwareMap);
         drive.init(hardwareMap);
-        flywheel = hardwareMap.get(DcMotorEx.class, "flywheel");
+        flywheel = hardwareMap.get(DcMotorEx.class, "flywheel_motor");
         flywheel.setDirection(DcMotorSimple.Direction.FORWARD);
         intake.init(hardwareMap);
         flowerOpener.init(hardwareMap);
