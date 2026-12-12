@@ -23,11 +23,13 @@ public class FlowerOpener {
     private static final String RIGHT_NAME = "right_flower_servo";
 
     // DOWN must stop the arms slightly ABOVE the floor. Retune if the arms or servo horns are moved.
-    // Tuned on the robot Dec 11, 2026 (UP = straight up, DOWN = just above the floor).
-    private static final double DEFAULT_LEFT_UP = 0.700;
-    private static final double DEFAULT_LEFT_DOWN = 0.130; // was 0.100: slightly too low
-    private static final double DEFAULT_RIGHT_UP = 0.700;
-    private static final double DEFAULT_RIGHT_DOWN = 0.130; // was 0.100: slightly too low
+    // On this robot a LOWER number moves the arms UP (Dec 12: UP/DOWN were swapped before).
+    // 0.115 swung the arms past straight up; 0.650 was practically down; 0.700 = down (OK).
+    // Fine-tune in ShotDistanceTuner SERVO TUNE mode (right stick).
+    private static final double DEFAULT_LEFT_UP = 0.230;
+    private static final double DEFAULT_LEFT_DOWN = 0.730;
+    private static final double DEFAULT_RIGHT_UP = 0.230;
+    private static final double DEFAULT_RIGHT_DOWN = 0.730;
 
     // If one arm swings the wrong way (counterclockwise), flip its direction here.
     private static final boolean REVERSE_LEFT = false;

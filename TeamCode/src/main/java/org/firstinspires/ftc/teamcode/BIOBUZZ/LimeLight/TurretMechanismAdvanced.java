@@ -64,10 +64,10 @@ public class TurretMechanismAdvanced {
         }
 
 
-        if (localturretAngle + tx >= 150) {
+        if (localturretAngle + tx >= 140) {
             error = tx - 360;
         }
-        else if (localturretAngle + tx <= -240){
+        else if (localturretAngle + tx <= -270){
             error = tx + 360;
         }
         else {

@@ -28,8 +28,8 @@ public class Stopper {
 
     // Tuned on the robot Dec 12, 2026 (servo reprogrammed to standard mode).
     // On this robot a LOWER number moves the rack further IN.
-    private static final double DEFAULT_IN = 0.150;   // rack in the ball path, balls cannot pass
-    private static final double DEFAULT_OUT = 0.450;  // rack clear of the ball path
+    private static final double DEFAULT_IN = 0.015;   // BLOCKING: rack in the ball path (Dec 12: 0.015, just short of the end stop)
+    private static final double DEFAULT_OUT = 0.450;  // OPEN: rack clear of the ball path
 
     // If IN turns the gear clockwise (rack goes out), set this to true.
     private static final boolean REVERSE = false;

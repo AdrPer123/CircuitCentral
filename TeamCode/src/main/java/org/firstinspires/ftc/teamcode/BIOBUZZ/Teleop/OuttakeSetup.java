@@ -7,12 +7,21 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
+
 public class OuttakeSetup {
     public DcMotorEx outtakeMotor;
     private Servo hood_servo;
     private CRServo release_servo;
 
     public double hood_position = 0.3;
+
+    // Flywheel velocity PIDF (hub's built-in controller, RUN_USING_ENCODER). Order is P, I, D, F.
+    // Tune in ShotDistanceTuner PIDF mode, then copy the values here.
+    public static final double FLYWHEEL_P = 100.0;
+    public static final double FLYWHEEL_I = 0;
+    public static final double FLYWHEEL_D = 0;
+    public static final double FLYWHEEL_F = 16.4;
 
     public void init(HardwareMap hwMap) {
         // Initialize motors
@@ -23,8 +32,17 @@ public class OuttakeSetup {
         outtakeMotor = hwMap.get(DcMotorEx.class, "flywheel_motor");
         outtakeMotor.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         outtakeMotor.setDirection(DcMotorEx.Direction.FORWARD);
-        PIDFCoefficients pidf = new PIDFCoefficients(100.0, 0, 0, 16.4);
-        outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, pidf);
+        setPIDF(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F);
+    }
+
+    /** Changes the flywheel velocity PIDF while running (used for tuning). */
+    public void setPIDF(double p, double i, double d, double f) {
+        outtakeMotor.setPIDFCoefficients(DcMotorEx.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(p, i, d, f));
+    }
+
+    /** Flywheel motor current in amps (a separate hub read, so only call it when needed). */
+    public double getOuttakeCurrentAmps() {
+        return outtakeMotor.getCurrent(CurrentUnit.AMPS);
     }
 
     public void setOuttakePow(double power) {

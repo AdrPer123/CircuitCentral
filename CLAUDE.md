@@ -108,7 +108,7 @@ method yet; add one when you next touch a subsystem.
   **Heading for field-relative drive currently comes from the hub IMU (`imu`), not the Pinpoint**,
   which conflicts with Absolute Requirement 3.
 - `OuttakeSetup` — single flywheel `flywheel_motor` (velocity control in ticks/sec, PIDF
-  `100, 0, 0, 16.4`). The `release_servo` and `hood_servo` code is commented out because the
+  `100, 0, 0, 16.4` in the `FLYWHEEL_P/I/D/F` constants; tuned in `ShotDistanceTuner` PIDF mode). The `release_servo` and `hood_servo` code is commented out because the
   robot has neither; balls reach the flywheel when the `Stopper` opens.
 - `IntakeSetup` — two intake motors (`left_intake_motor` / `right_intake_motor`) and the intake
   `lift_servo` (`intakeLift()` / `intakeLower()`).
@@ -120,6 +120,10 @@ method yet; add one when you next touch a subsystem.
 - `Stopper` — ball stopper servo (`stopper_servo`) on a short rack and spur gear: counterclockwise = IN
   (blocks balls), clockwise = OUT (`close()` / `open()` / `toggle()`). IN/OUT are placeholders
   until tuned; don't drive the rack into its end stops.
+- `ShotFeeder` — no hardware of its own; drives the `Stopper` and returns the intake power while
+  shooting. Optional "kick": transfer briefly backward, then full forward, so a ball resting
+  against the stopper gets a running start; REPEAT mode cycles back/forward for every ball (used by
+  `ShotDistanceTuner`, tuned in its KICK mode).
 - `FlywheelTuner`, `servoTest` (`@TeleOp`) — tuning/test OpModes.
 
 **`BIOBUZZ/LimeLight/`** — Limelight 3A and turret aiming:
@@ -157,6 +161,7 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Limelight 3A | `limelight` | `LimelightSetup` and the LimeLight OpModes | yes |
 | Turret servo (D-pad up/down) | `turret_servo` | `PDTuningWithOdometry`, `servoTest`, `FlywheelTuner` (variable `turretServo`) | yes |
 | Flower opener arms | `left_flower_servo`, `right_flower_servo` | `FlowerOpener` (used by `PDTuningWithOdometry` [X] and `ShotDistanceTuner` [LB]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
+| NECTAR blocker servo | `nectar_blocker_servo` | `NectarBlocker` (UP/DOWN; tuned in ShotDistanceTuner SERVO TUNE mode with Back, Y/A, left stick click; optional, skipped if not in the config) | yes |
 | Ball stopper servo | `stopper_servo` | `Stopper` (used by `PDTuningWithOdometry` [B] and `ShotDistanceTuner` [hold A]; tuned in ShotDistanceTuner SERVO TUNE mode, gamepad2 in PDTuning) | yes |
 
 Flags:

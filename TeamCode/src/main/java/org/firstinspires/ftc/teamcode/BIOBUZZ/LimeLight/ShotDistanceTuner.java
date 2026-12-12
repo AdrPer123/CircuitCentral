@@ -6,11 +6,14 @@ import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.FlowerOpener;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.IntakeSetup;
+// import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.NectarBlocker; // re-enable when nectar_blocker_servo is in the config
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.OuttakeSetup;
+import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.ShotFeeder;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.Stopper;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
 
@@ -34,9 +37,9 @@ import java.util.Locale;
  *
  * SETUP: push the robot flush into the start corner (back and side against the walls), facing 0 deg, then INIT.
  *
- * EVERYTHING IS ON GAMEPAD 1. SHOOT mode only: SERVO TUNE (flower arms + stopper) is commented out in loop().
- * At START the stopper goes IN (blocks balls); the flower arms do not move until LB.
- * SERVO TUNE (safety: it spun nonstop before, probably continuous-rotation mode). It does not shoot yet.
+ * EVERYTHING IS ON GAMEPAD 1. Click the RIGHT STICK to cycle modes: SHOOT -> KICK -> PIDF -> SERVO TUNE -> SHOOT.
+ * At START the stopper goes IN (blocks balls) and the flower arms go UP.
+ * Sticks drive in every mode; flywheel and intake keep their state when switching modes.
  *
  * SHOOT mode
  *   Left stick / right stick X   drive (field-centric) / turn
@@ -49,20 +52,41 @@ import java.util.Locale;
  *   A                            mark MAX speed (highest speed where 3/3 score) -> saves the row
  *   Back                         clear a marked MIN, or delete the last saved row
  *   Left bumper                  flower arms UP / DOWN
- *   Right trigger (hold)         stopper OUT so balls reach the flywheel (release = stopper IN)
+ *   Right trigger (hold)         shoot: stopper OUT + shot kick (ShotFeeder); release = stopper IN
+ *
+ * PIDF mode (tune the flywheel during real bursts; RT, X, RB, LT and LB work as in SHOOT)
+ *   D-pad up / down              P + / -
+ *   D-pad right / left           F + / -
+ *   Y / A                        I + / -
+ *   B                            step: 10 / 1 / 0.1 / 0.01
+ *   Back                         reset to the values saved in OuttakeSetup
+ *   Screen: "Last burst" = biggest speed drop, slowest recovery to READY, number of dips, max current.
+ *   Values reset at START; copy good ones into OuttakeSetup.FLYWHEEL_P/I/F.
+ *
+ * KICK mode (tune the shot kick; RT, X, RB, LT and LB work as in SHOOT)
+ *   D-pad up / down              back-up time + / - (by the time step)
+ *   D-pad right / left           forward time + / - (REPEAT mode only)
+ *   B                            time step: 25 / 10 / 50 / 100 ms
+ *   Y                            kick mode: ONCE (default) / OFF (old shooting) / REPEAT
+ *   A                            back-up power: 0.6 / 0.8 / 1.0
+ *   Left stick click             feed (forward) power: 1.0 / 0.9 / 0.8 / 0.7 / 0.6 / 0.5
  *
  * Y and A only work when the turret is aimed (|turret error| <= AIM_TOLERANCE) and the flywheel is
  * at speed, and A only if the robot is still within MAX_MOVE of where MIN was marked.
  * Each row saves min, max, the middle (the speed to use) and the window width.
  *
- * SERVO TUNE mode (COMMENTED OUT; was on the right stick button)
+ * SERVO TUNE mode (intake/flywheel keep their state; sticks still drive)
  *   Left bumper          flower arms UP / DOWN
  *   D-pad up / down      both flower arms + / - together
  *   B                    flower arm step size 0.05 / 0.01 / 0.005
  *   Right bumper         stopper IN / OUT
  *   D-pad right / left   stopper + / -
  *   X                    stopper step size 0.05 / 0.01 / 0.005
- *   Leaving tune mode puts the stopper back IN.
+ *   (commented out until the servo is plugged in:) (nectar_blocker_servo; skipped if not in the config)
+ *   Back                 nectar blocker UP / DOWN
+ *   Y / A                nectar blocker + / -
+ *   Left stick click     nectar blocker step size 0.05 / 0.01 / 0.005
+ *   Leaving tune mode puts the stopper back IN. No shooting in this mode.
  *
  * Saved rows are shown on screen and written to
  * /sdcard/ShotWindowData.csv on the Control Hub (AppUtil.ROOT_FOLDER = /sdcard).
@@ -86,7 +110,6 @@ public class ShotDistanceTuner extends OpMode {
     private static final double AIM_TOLERANCE = 3.0;
     /** A (max) is refused if the robot moved more than this many inches since Y (min). */
     private static final double MAX_MOVE = 3.0;
-    private static final int POINTS_SHOWN = 10;
     private static final String CSV_NAME = "ShotWindowData.csv";
     private static final String CSV_HEADER = "distance_in,min_speed,max_speed,mid_speed,window,"
             + "robot_x,robot_y,robot_heading_deg,cell_x,cell_y,angle_off_cell_front_deg";
@@ -97,20 +120,36 @@ public class ShotDistanceTuner extends OpMode {
     private final TurretMechanismAdvanced turret = new TurretMechanismAdvanced();
     private final FlowerOpener flowerOpener = new FlowerOpener();
     private final Stopper stopper = new Stopper();
+    private final ShotFeeder shotFeeder = new ShotFeeder(stopper);
+    // private final NectarBlocker nectarBlocker = new NectarBlocker(); // not plugged in yet (Dec 12)
 
     private double hiveX = 60, hiveY = 60;
     private double targetSpeed = 1250;
     private int stepIndex = 0;
     private boolean flywheelOn = false;
     private boolean intakeOn = false;
-    private boolean rtHeld = false;     // right trigger was held last loop (stopper open)
-    private boolean tuneMode = false;   // right stick button toggles SERVO TUNE mode
+    private enum Mode { SHOOT, KICK, PIDF, SERVO }   // right stick click cycles them
+    private Mode mode = Mode.SHOOT;
     // this run: {distance, min, max, mid, window, x, y, heading, cellX, cellY, angleOffFront}
     private final List<double[]> points = new ArrayList<>();
     private boolean minMarked = false;       // Y pressed, waiting for A
     private double minSpeed, minX, minY;     // speed and robot position when MIN was marked
     private final List<String> earlierLines = new ArrayList<>(); // rows already in the file from earlier runs
     private String saveStatus = "";
+
+    // ---- PIDF mode: tune the flywheel while shooting real bursts ----
+    private static final double[] PIDF_STEPS = {10, 1, 0.1, 0.01};
+    /** After RT is released, keep measuring this long so the last ball's recovery is counted. */
+    private static final double BURST_TAIL_MS = 1500;
+    private double pidfP, pidfI, pidfF;
+    private int pidfStepIndex = 0;
+    // One RT hold = one burst. We record the biggest speed drop and the slowest recovery.
+    private final ElapsedTime burstTailTimer = new ElapsedTime(); // time since RT was released
+    private final ElapsedTime dipTimer = new ElapsedTime();       // time since speed fell below READY
+    private boolean burstActive = false, dipping = false;
+    private double burstLowest, burstSlowestMs, burstMaxAmps;
+    private int burstDips;
+    private String lastBurst = "";
 
     @Override
     public void init() {
@@ -120,6 +159,7 @@ public class ShotDistanceTuner extends OpMode {
         turret.init(hardwareMap);
         flowerOpener.init(hardwareMap);
         stopper.init(hardwareMap); // no motion at INIT; goes IN at START
+        // nectarBlocker.init(hardwareMap); // optional: skipped if nectar_blocker_servo is not in the config
         loadEarlierLines();
         telemetry.addLine("Push the robot flush into the start corner facing 0 deg, then press START.");
         telemetry.addData("Data file", csvFile().getPath());
@@ -130,12 +170,20 @@ public class ShotDistanceTuner extends OpMode {
     public void start() {
         turret.start();
         follower.setPose(startPose);
-        // flowerOpener.raise(); // NOT at START for now: arms only move when used in SERVO TUNE mode
+        flowerOpener.raise(); // arms go to the UP position at START
+        // nectarBlocker.raise(); // nectar blocker UP at START
         // Servo is in standard mode now (Dec 12), so it holds a position.
         stopper.close(); // stopper starts IN so pre-loaded balls stay put
-        rtHeld = false;
-        tuneMode = false;
+        shotFeeder.reset();
+        mode = Mode.SHOOT;
         minMarked = false;
+        pidfP = OuttakeSetup.FLYWHEEL_P;
+        pidfI = OuttakeSetup.FLYWHEEL_I;
+        pidfF = OuttakeSetup.FLYWHEEL_F;
+        pidfStepIndex = 0;
+        outtake.setPIDF(pidfP, pidfI, OuttakeSetup.FLYWHEEL_D, pidfF); // not motion, just the controller gains
+        burstActive = false;
+        lastBurst = "none yet (flywheel ON + READY, then hold RT)";
     }
 
     @Override
@@ -167,137 +215,234 @@ public class ShotDistanceTuner extends OpMode {
         double turretError = wrapDegrees(Math.toDegrees(Math.atan2(hiveY - pose.y(), hiveX - pose.x())) - globalTurretAngle);
         turret.update(true, turretError, localTurretAngle);
 
-        // ---- Mode switch: right stick button -> SERVO TUNE (flower arms + stopper) ----
-        // SERVO TUNE is commented out (arms and stopper are tuned). Uncomment this block and
-        // the tune branch below to retune.
-        // if (gamepad1.rightStickButtonWasPressed()) {
-        //     tuneMode = !tuneMode;
-        //     if (!tuneMode) stopper.close(); // back to SHOOT mode with the stopper blocking
-        // }
-
-        // if (tuneMode) {
-        //     // ---- SERVO TUNE mode ----
-        //     if (gamepad1.leftBumperWasPressed()) flowerOpener.toggle(); // arms UP / DOWN
-        //     flowerOpener.handleTuningInput(gamepad1); // D-pad up/down (both arms), B
-        //     stopper.handleTuningInput(gamepad1);      // RB, D-pad right/left, X
-        //     // Read and discard so these presses don't fire after leaving tune mode
-        //     gamepad1.backWasPressed();
-        //     gamepad1.yWasPressed();
-        //     gamepad1.aWasPressed();
-        // } else {
-        {
-
-            // ---- Flower arms: LB = UP / DOWN ----
-            if (gamepad1.leftBumperWasPressed()) flowerOpener.toggle();
-
-            // ---- SHOOT mode: flywheel speed ----
-            if (gamepad1.xWasPressed()) flywheelOn = !flywheelOn;
-            if (gamepad1.bWasPressed()) stepIndex = (stepIndex + 1) % SPEED_STEPS.length;
-            if (gamepad1.dpadUpWasPressed()) targetSpeed = Math.min(MAX_SPEED, targetSpeed + SPEED_STEPS[stepIndex]);
-            if (gamepad1.dpadDownWasPressed()) targetSpeed = Math.max(0, targetSpeed - SPEED_STEPS[stepIndex]);
-
-            // ---- Intake and stopper ----
-            if (gamepad1.rightBumperWasPressed()) intakeOn = !intakeOn;
-            // Hold RIGHT TRIGGER: stopper OUT so balls reach the flywheel; release: stopper IN.
-            // (No release/feeder servo on the robot. A is now MAX, so the trigger is used.)
-            boolean rtNow = gamepad1.right_trigger > 0.5;
-            if (rtNow && !rtHeld) stopper.open();
-            if (!rtNow && rtHeld) stopper.close();
-            rtHeld = rtNow;
+        // ---- Mode switch: right stick click cycles SHOOT -> KICK -> PIDF -> SERVO TUNE -> SHOOT ----
+        if (gamepad1.rightStickButtonWasPressed()) {
+            mode = Mode.values()[(mode.ordinal() + 1) % Mode.values().length];
+            if (mode == Mode.SHOOT) stopper.close(); // leaving SERVO TUNE: stopper blocking again
         }
 
         outtake.setOuttakeVelocity(flywheelOn ? targetSpeed : 0);
         double actualSpeed = outtake.getOuttakeVelocity();
         boolean ready = flywheelOn && Math.abs(actualSpeed - targetSpeed) <= READY_TOLERANCE;
-        // Hold LEFT TRIGGER to run the intake backward and spit out NECTAR (we only keep POLLEN).
-        boolean intakeReverse = gamepad1.left_trigger > 0.5;
-        intake.setIntakePow(intakeReverse ? -1.0 : (intakeOn ? 1.0 : 0.0));
-
-        // ---- Record min/max scoring window (SHOOT mode only) ----
         boolean aimed = Math.abs(turretError) <= AIM_TOLERANCE;
-        if (!tuneMode) {
-            if (gamepad1.yWasPressed()) {
-                if (!aimed || !ready) {
-                    saveStatus = "MIN NOT MARKED: wait for turret aimed + Ready YES";
-                } else {
-                    minMarked = true;
-                    minSpeed = targetSpeed;
-                    minX = pose.x();
-                    minY = pose.y();
-                    saveStatus = String.format(Locale.US, "MIN marked at %.0f. Now find MAX and press A.", minSpeed);
-                }
+
+        // ---- Buttons ----
+        if (mode != Mode.SERVO) {
+            // Same in SHOOT, KICK and PIDF, so you can keep shooting while tuning
+            if (gamepad1.xWasPressed()) flywheelOn = !flywheelOn;
+            if (gamepad1.rightBumperWasPressed()) intakeOn = !intakeOn;
+            if (gamepad1.leftBumperWasPressed()) flowerOpener.toggle();
+        }
+        switch (mode) {
+            case SHOOT:
+                if (gamepad1.bWasPressed()) stepIndex = (stepIndex + 1) % SPEED_STEPS.length;
+                if (gamepad1.dpadUpWasPressed()) targetSpeed = Math.min(MAX_SPEED, targetSpeed + SPEED_STEPS[stepIndex]);
+                if (gamepad1.dpadDownWasPressed()) targetSpeed = Math.max(0, targetSpeed - SPEED_STEPS[stepIndex]);
+                handleRecording(pose, distance, angleOffFront, aimed, ready); // Y, A, Back
+                break;
+            case KICK:
+                if (gamepad1.dpadUpWasPressed()) shotFeeder.changeReverseMs(+1);
+                if (gamepad1.dpadDownWasPressed()) shotFeeder.changeReverseMs(-1);
+                if (gamepad1.dpadRightWasPressed()) shotFeeder.changeForwardMs(+1);
+                if (gamepad1.dpadLeftWasPressed()) shotFeeder.changeForwardMs(-1);
+                if (gamepad1.bWasPressed()) shotFeeder.nextTimeStep();
+                if (gamepad1.yWasPressed()) shotFeeder.nextMode();
+                if (gamepad1.aWasPressed()) shotFeeder.nextReversePower();
+                if (gamepad1.leftStickButtonWasPressed()) shotFeeder.nextFeedPower();
+                break;
+            case PIDF:
+                handlePidfInput();
+                break;
+            case SERVO:
+            default:
+                if (gamepad1.leftBumperWasPressed()) flowerOpener.toggle(); // arms UP / DOWN
+                flowerOpener.handleTuningInput(gamepad1); // D-pad up/down (both arms), B
+                stopper.handleTuningInput(gamepad1);      // RB, D-pad right/left, X
+                // nectarBlocker.handleTuningInput(gamepad1); // Back, Y/A, left stick click
+                break;
+        }
+        discardPresses(); // presses not used in this mode must not fire after switching modes
+
+        // ---- Shooting (RT) and intake ----
+        // Hold RIGHT TRIGGER to shoot: ShotFeeder opens the stopper and does the kick; release: stopper IN.
+        // Not in SERVO TUNE; entering it mid-shot ends the shot.
+        boolean shootHeld = mode != Mode.SERVO && gamepad1.right_trigger > 0.5;
+        double feedPower = shotFeeder.update(shootHeld, intakeOn ? 1.0 : 0.0);
+        // Hold LEFT TRIGGER to run the intake backward and spit out NECTAR (we only keep POLLEN). Wins over shooting.
+        boolean intakeReverse = gamepad1.left_trigger > 0.5;
+        intake.setIntakePow(intakeReverse ? -1.0 : feedPower);
+
+        // ---- Measure bursts (current is a separate hub read, so only in PIDF mode) ----
+        double flywheelAmps = mode == Mode.PIDF ? outtake.getOuttakeCurrentAmps() : 0;
+        updateBurst(shootHeld, actualSpeed, flywheelAmps);
+
+        // ---- Telemetry: main values first, then this mode's buttons ----
+        telemetry.addData("MODE", "%s   (right stick click: SHOOT > KICK > PIDF > SERVO TUNE)", mode == Mode.SERVO ? "SERVO TUNE" : mode);
+        telemetry.addData("Flywheel", "%s | target %.0f | actual %.0f | %s | step %.0f",
+                flywheelOn ? "ON" : "OFF", targetSpeed, actualSpeed, ready ? "READY" : "not ready", SPEED_STEPS[stepIndex]);
+        telemetry.addData("Kick", shotFeeder.summary());
+        telemetry.addData("Distance", "%.1f in | turret %s", distance, aimed ? "aimed" : "NOT aimed");
+        telemetry.addData("Intake", "%s | stopper %s | arms %s",
+                intakeReverse ? "REVERSE" : (intakeOn ? "ON" : "OFF"), stopper.isIn() ? "IN" : "OUT",
+                flowerOpener.isDown() ? "DOWN" : "UP");
+        telemetry.addLine("-----------------------------");
+        switch (mode) {
+            case SHOOT:
+                telemetry.addLine("X flywheel | D-pad up/down speed | B speed step");
+                telemetry.addLine("RT shoot | RB intake | LT spit out | LB arms");
+                telemetry.addLine("Y mark MIN | A mark MAX + save | Back undo");
+                telemetry.addData("MIN", minMarked ? String.format(Locale.US, "%.0f (find MAX, press A)", minSpeed) : "not marked");
+                if (!saveStatus.isEmpty()) telemetry.addLine(saveStatus);
+                telemetry.addData("Saved rows", "%d this run (+%d earlier)", points.size(), earlierLines.size());
+                break;
+            case KICK:
+                telemetry.addLine("D-pad up/down = back time + / -");
+                telemetry.addLine("D-pad right/left = forward time + / - (REPEAT only)");
+                telemetry.addLine("B time step | Y kick mode | A back power | left stick click feed power");
+                telemetry.addLine("RT shoot | X flywheel | RB intake | LT spit out | LB arms");
+                break;
+            case PIDF:
+                telemetry.addData("PIDF", "P %.2f | I %.3f | F %.2f | step %s",
+                        pidfP, pidfI, pidfF, PIDF_STEPS[pidfStepIndex]);
+                telemetry.addData("Flywheel current", "%.1f A", flywheelAmps);
+                telemetry.addData("Last burst", burstActive ? "measuring..." : lastBurst);
+                telemetry.addLine("D-pad up/down = P + / - | D-pad right/left = F + / -");
+                telemetry.addLine("Y/A = I + / - | B step | Back = reset to saved values");
+                telemetry.addLine("RT shoot | X flywheel | RB intake | LT spit out | LB arms");
+                telemetry.addLine("Values reset at START: send the good P/I/F to save them.");
+                break;
+            case SERVO:
+            default:
+                flowerOpener.addTelemetry(telemetry);
+                stopper.addTelemetry(telemetry);
+                // nectarBlocker.addTelemetry(telemetry);
+                // telemetry.addLine("Nectar blocker: Back UP/DOWN | Y/A + / - | left stick click step");
+                break;
+        }
+    }
+
+    /** Y = mark MIN, A = mark MAX and save the row, Back = clear MIN or delete the last row. SHOOT mode only. */
+    private void handleRecording(Pose pose, double distance, double angleOffFront, boolean aimed, boolean ready) {
+        if (gamepad1.yWasPressed()) {
+            if (!aimed || !ready) {
+                saveStatus = "MIN NOT MARKED: wait for turret aimed + READY";
+            } else {
+                minMarked = true;
+                minSpeed = targetSpeed;
+                minX = pose.x();
+                minY = pose.y();
+                saveStatus = String.format(Locale.US, "MIN marked at %.0f. Now find MAX and press A.", minSpeed);
             }
-            if (gamepad1.aWasPressed()) {
-                double moved = Math.hypot(pose.x() - minX, pose.y() - minY);
-                if (!minMarked) {
-                    saveStatus = "NOT SAVED: press Y for MIN first";
-                } else if (!aimed || !ready) {
-                    saveStatus = "NOT SAVED: wait for turret aimed + Ready YES";
-                } else if (targetSpeed < minSpeed) {
-                    saveStatus = String.format(Locale.US, "NOT SAVED: max %.0f is below min %.0f", targetSpeed, minSpeed);
-                } else if (moved > MAX_MOVE) {
-                    saveStatus = String.format(Locale.US, "NOT SAVED: robot moved %.1f in since MIN. Press Back and redo.", moved);
-                } else {
-                    double maxSpeed = targetSpeed;
-                    points.add(new double[]{distance, minSpeed, maxSpeed, (minSpeed + maxSpeed) / 2, maxSpeed - minSpeed,
-                            pose.x(), pose.y(), Math.toDegrees(pose.heading()), hiveX, hiveY, angleOffFront});
-                    minMarked = false;
-                    saveCsv();
-                }
+        }
+        if (gamepad1.aWasPressed()) {
+            double moved = Math.hypot(pose.x() - minX, pose.y() - minY);
+            if (!minMarked) {
+                saveStatus = "NOT SAVED: press Y for MIN first";
+            } else if (!aimed || !ready) {
+                saveStatus = "NOT SAVED: wait for turret aimed + READY";
+            } else if (targetSpeed < minSpeed) {
+                saveStatus = String.format(Locale.US, "NOT SAVED: max %.0f is below min %.0f", targetSpeed, minSpeed);
+            } else if (moved > MAX_MOVE) {
+                saveStatus = String.format(Locale.US, "NOT SAVED: robot moved %.1f in since MIN. Press Back and redo.", moved);
+            } else {
+                double maxSpeed = targetSpeed;
+                points.add(new double[]{distance, minSpeed, maxSpeed, (minSpeed + maxSpeed) / 2, maxSpeed - minSpeed,
+                        pose.x(), pose.y(), Math.toDegrees(pose.heading()), hiveX, hiveY, angleOffFront});
+                minMarked = false;
+                saveCsv();
             }
-            if (gamepad1.backWasPressed()) {
-                if (minMarked) {
-                    minMarked = false;
-                    saveStatus = "MIN cleared";
-                } else if (!points.isEmpty()) {
-                    points.remove(points.size() - 1);
-                    saveCsv();
-                    saveStatus = "last row deleted";
-                }
+        }
+        if (gamepad1.backWasPressed()) {
+            if (minMarked) {
+                minMarked = false;
+                saveStatus = "MIN cleared";
+            } else if (!points.isEmpty()) {
+                points.remove(points.size() - 1);
+                saveCsv();
+                saveStatus = "last row deleted";
             }
+        }
+    }
+
+    /** PIDF mode buttons. Changes are sent to the hub right away. */
+    private void handlePidfInput() {
+        double step = PIDF_STEPS[pidfStepIndex];
+        boolean changed = false;
+        if (gamepad1.dpadUpWasPressed()) { pidfP += step; changed = true; }
+        if (gamepad1.dpadDownWasPressed()) { pidfP = Math.max(0, pidfP - step); changed = true; }
+        if (gamepad1.dpadRightWasPressed()) { pidfF += step; changed = true; }
+        if (gamepad1.dpadLeftWasPressed()) { pidfF = Math.max(0, pidfF - step); changed = true; }
+        if (gamepad1.yWasPressed()) { pidfI += step; changed = true; }
+        if (gamepad1.aWasPressed()) { pidfI = Math.max(0, pidfI - step); changed = true; }
+        if (gamepad1.bWasPressed()) pidfStepIndex = (pidfStepIndex + 1) % PIDF_STEPS.length;
+        if (gamepad1.backWasPressed()) {
+            pidfP = OuttakeSetup.FLYWHEEL_P;
+            pidfI = OuttakeSetup.FLYWHEEL_I;
+            pidfF = OuttakeSetup.FLYWHEEL_F;
+            changed = true;
+        }
+        if (changed) outtake.setPIDF(pidfP, pidfI, OuttakeSetup.FLYWHEEL_D, pidfF);
+    }
+
+    /**
+     * One RT hold (with the flywheel on) = one burst. Records the lowest speed, how many times the
+     * speed fell below READY (about one per ball), the slowest recovery back to READY, and the
+     * highest motor current. Keeps measuring BURST_TAIL_MS after RT is released for the last ball.
+     */
+    private void updateBurst(boolean shootHeld, double actualSpeed, double amps) {
+        if (!burstActive) {
+            if (!shootHeld || !flywheelOn) return;
+            burstActive = true;
+            dipping = false;
+            burstLowest = actualSpeed;
+            burstSlowestMs = 0;
+            burstMaxAmps = 0;
+            burstDips = 0;
+        }
+        if (shootHeld) burstTailTimer.reset();
+        burstLowest = Math.min(burstLowest, actualSpeed);
+        burstMaxAmps = Math.max(burstMaxAmps, amps);
+
+        boolean low = actualSpeed < targetSpeed - READY_TOLERANCE;
+        if (low && !dipping) {
+            dipping = true;
+            dipTimer.reset();
+            burstDips++;
+        } else if (!low && dipping) {
+            dipping = false;
+            burstSlowestMs = Math.max(burstSlowestMs, dipTimer.milliseconds());
         }
 
-        // ---- Telemetry ----
-        telemetry.addData("MODE", "SHOOT");
-        // telemetry.addData("MODE", tuneMode ? "SERVO TUNE - flower arms + stopper  (right stick = back to SHOOT)"
-        //                                    : "SHOOT  (right stick = SERVO TUNE)");
-        // old: telemetry.addData("MODE", tuneMode ? "SERVO TUNE - flower arms  (right stick = back to SHOOT)"
-        //                                    : "SHOOT  (right stick = SERVO TUNE for flower arms)");
-        telemetry.addData("DISTANCE TO GOAL", "%.1f in", distance);
-        telemetry.addData("ANGLE OFF CELL FRONT", "%+.1f deg  (0 = straight in front)", angleOffFront);
-        telemetry.addData("Flywheel", flywheelOn ? "ON" : "OFF  (X)");
-        telemetry.addData("Target speed", "%.0f ticks/sec  (D-pad up/down, step %.0f with B)", targetSpeed, SPEED_STEPS[stepIndex]);
-        telemetry.addData("Actual speed", "%.0f ticks/sec", actualSpeed);
-        telemetry.addData("Ready to shoot", ready ? "YES" : "no");
-        telemetry.addLine("-----------------------------");
-        telemetry.addData("Robot", "x %.1f  y %.1f  heading %.1f deg", pose.x(), pose.y(), Math.toDegrees(pose.heading()));
-        telemetry.addData("Goal point", "(%.0f, %.0f)", hiveX, hiveY);
-        telemetry.addData("Turret error", "%.1f deg  %s", turretError, aimed ? "(aimed)" : "(NOT aimed)");
-        telemetry.addData("Intake", intakeReverse ? "REVERSE (spitting out)" : (intakeOn ? "ON  (hold LT = reverse)" : "OFF  (RB = on, hold LT = reverse)"));
-        if (tuneMode) {
-            flowerOpener.addTelemetry(telemetry);
-            stopper.addTelemetry(telemetry);
-        } else {
-            telemetry.addData("Flower arms", "%s  (LB)", flowerOpener.isDown() ? "DOWN" : "UP");
-            telemetry.addData("Stopper", "%s  (hold RT to shoot)", stopper.isIn() ? "IN (blocking)" : "OUT (feeding)");
+        if (!flywheelOn || (!shootHeld && burstTailTimer.milliseconds() >= BURST_TAIL_MS)) {
+            String recovery = dipping
+                    ? String.format(Locale.US, "did NOT recover (still low after %.0f ms)", dipTimer.milliseconds())
+                    : String.format(Locale.US, "slowest recovery %.0f ms", burstSlowestMs);
+            lastBurst = String.format(Locale.US, "drop %.0f (lowest %.0f) | %s | dips %d | max %.1f A",
+                    targetSpeed - burstLowest, burstLowest, recovery, burstDips, burstMaxAmps);
+            burstActive = false;
         }
-        telemetry.addLine("-----------------------------");
-        telemetry.addData("MIN", minMarked ? String.format(Locale.US, "%.0f (now find MAX, press A)", minSpeed)
-                                           : "not marked (press Y at the lowest speed where 3/3 score)");
-        telemetry.addLine(saveStatus);
-        telemetry.addLine(String.format(Locale.US, "SAVED ROWS this run: %d  (+%d from earlier runs in file)   (Back = undo)",
-                points.size(), earlierLines.size()));
-        telemetry.addLine("distance: min-max -> MID, at (x, y), angle off cell front");
-        for (int i = Math.max(0, points.size() - POINTS_SHOWN); i < points.size(); i++) {
-            double[] p = points.get(i);
-            telemetry.addLine(String.format(Locale.US, "%.1f in: %.0f-%.0f -> %.0f, at (%.0f, %.0f), %+.0f deg",
-                    p[0], p[1], p[2], p[3], p[5], p[6], p[10]));
-        }
+    }
+
+    /** Clears every "was pressed" flag not already read this loop. */
+    private void discardPresses() {
+        gamepad1.aWasPressed();
+        gamepad1.bWasPressed();
+        gamepad1.xWasPressed();
+        gamepad1.yWasPressed();
+        gamepad1.dpadUpWasPressed();
+        gamepad1.dpadDownWasPressed();
+        gamepad1.dpadLeftWasPressed();
+        gamepad1.dpadRightWasPressed();
+        gamepad1.leftBumperWasPressed();
+        gamepad1.rightBumperWasPressed();
+        gamepad1.backWasPressed();
+        gamepad1.leftStickButtonWasPressed();
     }
 
     @Override
     public void stop() {
         stopper.stop();
+        // nectarBlocker.stop();
         outtake.setOuttakeVelocity(0);
         intake.setIntakePow(0);
     }
