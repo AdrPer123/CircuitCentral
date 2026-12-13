@@ -18,10 +18,23 @@ public class OuttakeSetup {
 
     // Flywheel velocity PIDF (hub's built-in controller, RUN_USING_ENCODER). Order is P, I, D, F.
     // Tune in ShotDistanceTuner PIDF mode, then copy the values here.
-    public static final double FLYWHEEL_P = 100.0;
+    public static final double FLYWHEEL_P = 325.0;
     public static final double FLYWHEEL_I = 0;
     public static final double FLYWHEEL_D = 0;
-    public static final double FLYWHEEL_F = 16.4;
+    public static final double FLYWHEEL_F = 15.2; // Dec 12: 0 error at the high target
+
+    // Flywheel speed from distance to the cell (Dec 12 fit of 5 scoring points, NEAR + FAR together:
+    // the sides differed by ~9 ticks/s, within tuning noise). Data covers 43.5-57.6 in only.
+    public static final double SPEED_PER_INCH = 3.2169;
+    public static final double SPEED_OFFSET = 959.70;
+    public static final double MIN_AUTO_SPEED = 1085;  // clamp ~ 39 in
+    public static final double MAX_AUTO_SPEED = 1155;  // clamp ~ 61 in: farther shots will fall short until re-fit
+
+    /** Flywheel target (ticks/s) for a distance (inches) to the cell, clamped to the safe range. */
+    public static double speedForDistance(double distanceInches) {
+        double speed = SPEED_PER_INCH * distanceInches + SPEED_OFFSET;
+        return Math.max(MIN_AUTO_SPEED, Math.min(MAX_AUTO_SPEED, speed));
+    }
 
     public void init(HardwareMap hwMap) {
         // Initialize motors

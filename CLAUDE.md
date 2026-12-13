@@ -108,7 +108,7 @@ method yet; add one when you next touch a subsystem.
   **Heading for field-relative drive currently comes from the hub IMU (`imu`), not the Pinpoint**,
   which conflicts with Absolute Requirement 3.
 - `OuttakeSetup` — single flywheel `flywheel_motor` (velocity control in ticks/sec, PIDF
-  `100, 0, 0, 16.4` in the `FLYWHEEL_P/I/D/F` constants; tuned in `ShotDistanceTuner` PIDF mode). The `release_servo` and `hood_servo` code is commented out because the
+  `325, 0, 0, 15.2` in the `FLYWHEEL_P/I/D/F` constants; tuned in `ShotDistanceTuner` PIDF mode). The `release_servo` and `hood_servo` code is commented out because the
   robot has neither; balls reach the flywheel when the `Stopper` opens.
 - `IntakeSetup` — two intake motors (`left_intake_motor` / `right_intake_motor`) and the intake
   `lift_servo` (`intakeLift()` / `intakeLower()`).
@@ -125,6 +125,10 @@ method yet; add one when you next touch a subsystem.
   against the stopper gets a running start; REPEAT mode cycles back/forward for every ball (used by
   `ShotDistanceTuner`, tuned in its KICK mode).
 - `FlywheelTuner`, `servoTest` (`@TeleOp`) — tuning/test OpModes.
+- `RedAllianceTeleOp` / `BlueAllianceTeleOp` (`@TeleOp` "Red TeleOp" / "Blue TeleOp") — competition
+  TeleOps, no tuning; all code in `AllianceTeleOpBase` (turret aims at our HIVE, flywheel speed from
+  `OuttakeSetup.speedForDistance`). Start pose comes from `PoseStorage` (set by AUTO) or the alliance's
+  start corner; blue = red mirrored across x = 72 (check on the robot).
 
 **`BIOBUZZ/LimeLight/`** — Limelight 3A and turret aiming:
 - `LimelightSetup` — Limelight wrapper (`limelight`).

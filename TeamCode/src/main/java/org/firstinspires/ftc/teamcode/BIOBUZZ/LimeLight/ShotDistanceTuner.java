@@ -46,11 +46,12 @@ import java.util.Locale;
  *   X                            flywheel ON / OFF
  *   D-pad up / down              flywheel speed + / - (by the step size)
  *   B                            step size: 100 / 25 / 5 ticks/sec
+ *   Left stick click             AUTO speed ON/OFF: speed = OuttakeSetup.speedForDistance(distance); D-pad turns it off
  *   Right bumper                 intake ON / OFF
  *   Left trigger (hold)          intake REVERSE to spit out NECTAR (back to normal on release)
- *   Y                            mark MIN speed (lowest speed where 3/3 shots score)
- *   A                            mark MAX speed (highest speed where 3/3 score) -> saves the row
- *   Back                         clear a marked MIN, or delete the last saved row
+ *   A                            save a row: this distance + the current speed (the one that scores)
+ *   Back                         delete the last saved row
+ *   Y                            target: RED hive (x 59, default) / BLUE hive (x 85) / NEAREST (by quadrant)
  *   Left bumper                  flower arms UP / DOWN
  *   Right trigger (hold)         shoot: stopper OUT + shot kick (ShotFeeder); release = stopper IN
  *
@@ -68,12 +69,12 @@ import java.util.Locale;
  *   D-pad right / left           forward time + / - (REPEAT mode only)
  *   B                            time step: 25 / 10 / 50 / 100 ms
  *   Y                            kick mode: ONCE (default) / OFF (old shooting) / REPEAT
- *   A                            back-up power: 0.6 / 0.8 / 1.0
- *   Left stick click             feed (forward) power: 1.0 / 0.9 / 0.8 / 0.7 / 0.6 / 0.5
+ *   A                            back-up power: 0.3 / 0.4 / 0.5 / 0.6 / 0.7 / 0.8 / 1.0 (starts at 0.6)
+ *   Left stick click             feed (forward) power: 1.0 / 0.9 / 0.8 / 0.7 / 0.6 / 0.5 / 0.4 / 0.3
+ *   Back                         second kick (ONCE): back up again after 400/450/500/600/OFF/200/250/300/350 ms of feeding
  *
- * Y and A only work when the turret is aimed (|turret error| <= AIM_TOLERANCE) and the flywheel is
- * at speed, and A only if the robot is still within MAX_MOVE of where MIN was marked.
- * Each row saves min, max, the middle (the speed to use) and the window width.
+ * A only saves when the turret is aimed (|turret error| <= AIM_TOLERANCE) and the flywheel is at speed.
+ * Each row saves one speed per distance (Dec 12: finding both a MIN and a MAX was too slow).
  *
  * SERVO TUNE mode (intake/flywheel keep their state; sticks still drive)
  *   Left bumper          flower arms UP / DOWN
@@ -89,8 +90,8 @@ import java.util.Locale;
  *   Leaving tune mode puts the stopper back IN. No shooting in this mode.
  *
  * Saved rows are shown on screen and written to
- * /sdcard/ShotWindowData.csv on the Control Hub (AppUtil.ROOT_FOLDER = /sdcard).
- * (The older single-speed data is in /sdcard/ShotDistanceData.csv and is not touched.)
+ * /sdcard/ShotSpeedData.csv on the Control Hub (AppUtil.ROOT_FOLDER = /sdcard).
+ * (Older files ShotDistanceData.csv and ShotWindowData.csv are not touched.)
  * The file is APPENDED to: points from earlier runs are kept, and new runs add to the end.
  * Back only deletes points saved in the current run. Delete the file to start fresh.
  */
@@ -106,12 +107,10 @@ public class ShotDistanceTuner extends OpMode {
     private static final double MAX_SPEED = 2400;   // goBILDA 6000 RPM cannot hold much more under load
     /** Within this many ticks/sec of the target counts as "ready to shoot". */
     private static final double READY_TOLERANCE = 30;
-    /** Y/A only save when the turret is aimed within this many degrees. */
+    /** A only saves when the turret is aimed within this many degrees. */
     private static final double AIM_TOLERANCE = 3.0;
-    /** A (max) is refused if the robot moved more than this many inches since Y (min). */
-    private static final double MAX_MOVE = 3.0;
-    private static final String CSV_NAME = "ShotWindowData.csv";
-    private static final String CSV_HEADER = "distance_in,min_speed,max_speed,mid_speed,window,"
+    private static final String CSV_NAME = "ShotSpeedData.csv";
+    private static final String CSV_HEADER = "distance_in,speed,actual_speed,"
             + "robot_x,robot_y,robot_heading_deg,cell_x,cell_y,angle_off_cell_front_deg";
 
     private Follower follower;
@@ -124,16 +123,18 @@ public class ShotDistanceTuner extends OpMode {
     // private final NectarBlocker nectarBlocker = new NectarBlocker(); // not plugged in yet (Dec 12)
 
     private double hiveX = 60, hiveY = 60;
+    private static final double RED_CELL_X = 59.0, BLUE_CELL_X = 85.0;
+    private enum Target { RED, BLUE, NEAREST }   // Y in SHOOT mode cycles them
+    private Target target = Target.RED;
+    private boolean autoSpeed = false;           // left stick click in SHOOT mode: speed from distance
     private double targetSpeed = 1250;
     private int stepIndex = 0;
     private boolean flywheelOn = false;
     private boolean intakeOn = false;
     private enum Mode { SHOOT, KICK, PIDF, SERVO }   // right stick click cycles them
     private Mode mode = Mode.SHOOT;
-    // this run: {distance, min, max, mid, window, x, y, heading, cellX, cellY, angleOffFront}
+    // this run: {distance, speed, actualSpeed, x, y, heading, cellX, cellY, angleOffFront}
     private final List<double[]> points = new ArrayList<>();
-    private boolean minMarked = false;       // Y pressed, waiting for A
-    private double minSpeed, minX, minY;     // speed and robot position when MIN was marked
     private final List<String> earlierLines = new ArrayList<>(); // rows already in the file from earlier runs
     private String saveStatus = "";
 
@@ -176,7 +177,8 @@ public class ShotDistanceTuner extends OpMode {
         stopper.close(); // stopper starts IN so pre-loaded balls stay put
         shotFeeder.reset();
         mode = Mode.SHOOT;
-        minMarked = false;
+        target = Target.RED;
+        autoSpeed = false;
         pidfP = OuttakeSetup.FLYWHEEL_P;
         pidfI = OuttakeSetup.FLYWHEEL_I;
         pidfF = OuttakeSetup.FLYWHEEL_F;
@@ -198,7 +200,12 @@ public class ShotDistanceTuner extends OpMode {
 
         // ---- Distance to the goal (same as PDTuningWithOdometry) ----
         Pose pose = follower.pose();
-        hiveX = pose.x() <= 72 ? 59.0 : 85.0;
+        // RED / BLUE: always that HIVE's cells (x 59 = red, x 85 = blue, as in TurretTrackingLL), so we can
+        // shoot from across the field. NEAREST: the cell for the robot's quadrant (the old behavior).
+        // The near/far cell (y 56 or 90) is still picked by which half the robot is in.
+        if (target == Target.RED) hiveX = RED_CELL_X;
+        else if (target == Target.BLUE) hiveX = BLUE_CELL_X;
+        else hiveX = pose.x() <= 72 ? RED_CELL_X : BLUE_CELL_X;
         hiveY = pose.y() <= 72 ? 56.0 : 90.0;
         double distance = Math.hypot(hiveX - pose.x(), hiveY - pose.y());
 
@@ -221,6 +228,7 @@ public class ShotDistanceTuner extends OpMode {
             if (mode == Mode.SHOOT) stopper.close(); // leaving SERVO TUNE: stopper blocking again
         }
 
+        if (autoSpeed) targetSpeed = OuttakeSetup.speedForDistance(distance); // speed follows the distance
         outtake.setOuttakeVelocity(flywheelOn ? targetSpeed : 0);
         double actualSpeed = outtake.getOuttakeVelocity();
         boolean ready = flywheelOn && Math.abs(actualSpeed - targetSpeed) <= READY_TOLERANCE;
@@ -235,10 +243,13 @@ public class ShotDistanceTuner extends OpMode {
         }
         switch (mode) {
             case SHOOT:
+                if (gamepad1.yWasPressed()) target = Target.values()[(target.ordinal() + 1) % Target.values().length];
+                if (gamepad1.leftStickButtonWasPressed()) autoSpeed = !autoSpeed;
                 if (gamepad1.bWasPressed()) stepIndex = (stepIndex + 1) % SPEED_STEPS.length;
-                if (gamepad1.dpadUpWasPressed()) targetSpeed = Math.min(MAX_SPEED, targetSpeed + SPEED_STEPS[stepIndex]);
-                if (gamepad1.dpadDownWasPressed()) targetSpeed = Math.max(0, targetSpeed - SPEED_STEPS[stepIndex]);
-                handleRecording(pose, distance, angleOffFront, aimed, ready); // Y, A, Back
+                // D-pad = manual speed again (turns AUTO off, starting from the current speed)
+                if (gamepad1.dpadUpWasPressed()) { autoSpeed = false; targetSpeed = Math.min(MAX_SPEED, targetSpeed + SPEED_STEPS[stepIndex]); }
+                if (gamepad1.dpadDownWasPressed()) { autoSpeed = false; targetSpeed = Math.max(0, targetSpeed - SPEED_STEPS[stepIndex]); }
+                handleRecording(pose, distance, angleOffFront, aimed, ready, actualSpeed); // A, Back
                 break;
             case KICK:
                 if (gamepad1.dpadUpWasPressed()) shotFeeder.changeReverseMs(+1);
@@ -249,6 +260,7 @@ public class ShotDistanceTuner extends OpMode {
                 if (gamepad1.yWasPressed()) shotFeeder.nextMode();
                 if (gamepad1.aWasPressed()) shotFeeder.nextReversePower();
                 if (gamepad1.leftStickButtonWasPressed()) shotFeeder.nextFeedPower();
+                if (gamepad1.backWasPressed()) shotFeeder.nextSecondKick();
                 break;
             case PIDF:
                 handlePidfInput();
@@ -278,27 +290,28 @@ public class ShotDistanceTuner extends OpMode {
 
         // ---- Telemetry: main values first, then this mode's buttons ----
         telemetry.addData("MODE", "%s   (right stick click: SHOOT > KICK > PIDF > SERVO TUNE)", mode == Mode.SERVO ? "SERVO TUNE" : mode);
-        telemetry.addData("Flywheel", "%s | target %.0f | actual %.0f | %s | step %.0f",
-                flywheelOn ? "ON" : "OFF", targetSpeed, actualSpeed, ready ? "READY" : "not ready", SPEED_STEPS[stepIndex]);
+        telemetry.addData("Flywheel", "%s | %s target %.0f | actual %.0f | %s | step %.0f",
+                flywheelOn ? "ON" : "OFF", autoSpeed ? "AUTO" : "manual", targetSpeed, actualSpeed,
+                ready ? "READY" : "not ready", SPEED_STEPS[stepIndex]);
         telemetry.addData("Kick", shotFeeder.summary());
-        telemetry.addData("Distance", "%.1f in | turret %s", distance, aimed ? "aimed" : "NOT aimed");
+        telemetry.addData("Distance", "%.1f in | target %s cell (%.0f, %.0f) | turret %s",
+                distance, target, hiveX, hiveY, aimed ? "aimed" : "NOT aimed");
         telemetry.addData("Intake", "%s | stopper %s | arms %s",
                 intakeReverse ? "REVERSE" : (intakeOn ? "ON" : "OFF"), stopper.isIn() ? "IN" : "OUT",
                 flowerOpener.isDown() ? "DOWN" : "UP");
         telemetry.addLine("-----------------------------");
         switch (mode) {
             case SHOOT:
-                telemetry.addLine("X flywheel | D-pad up/down speed | B speed step");
+                telemetry.addLine("X flywheel | D-pad up/down speed | B speed step | L-stick click AUTO speed");
                 telemetry.addLine("RT shoot | RB intake | LT spit out | LB arms");
-                telemetry.addLine("Y mark MIN | A mark MAX + save | Back undo");
-                telemetry.addData("MIN", minMarked ? String.format(Locale.US, "%.0f (find MAX, press A)", minSpeed) : "not marked");
+                telemetry.addLine("A save this distance + speed | Back delete last row | Y target RED/BLUE/NEAREST");
                 if (!saveStatus.isEmpty()) telemetry.addLine(saveStatus);
                 telemetry.addData("Saved rows", "%d this run (+%d earlier)", points.size(), earlierLines.size());
                 break;
             case KICK:
                 telemetry.addLine("D-pad up/down = back time + / -");
                 telemetry.addLine("D-pad right/left = forward time + / - (REPEAT only)");
-                telemetry.addLine("B time step | Y kick mode | A back power | left stick click feed power");
+                telemetry.addLine("B time step | Y kick mode | A back power | L-stick click feed power | Back 2nd kick time");
                 telemetry.addLine("RT shoot | X flywheel | RB intake | LT spit out | LB arms");
                 break;
             case PIDF:
@@ -321,42 +334,23 @@ public class ShotDistanceTuner extends OpMode {
         }
     }
 
-    /** Y = mark MIN, A = mark MAX and save the row, Back = clear MIN or delete the last row. SHOOT mode only. */
-    private void handleRecording(Pose pose, double distance, double angleOffFront, boolean aimed, boolean ready) {
-        if (gamepad1.yWasPressed()) {
-            if (!aimed || !ready) {
-                saveStatus = "MIN NOT MARKED: wait for turret aimed + READY";
-            } else {
-                minMarked = true;
-                minSpeed = targetSpeed;
-                minX = pose.x();
-                minY = pose.y();
-                saveStatus = String.format(Locale.US, "MIN marked at %.0f. Now find MAX and press A.", minSpeed);
-            }
-        }
+    /** A = save this distance + speed, Back = delete the last row. SHOOT mode only. */
+    private void handleRecording(Pose pose, double distance, double angleOffFront, boolean aimed, boolean ready,
+                                 double actualSpeed) {
         if (gamepad1.aWasPressed()) {
-            double moved = Math.hypot(pose.x() - minX, pose.y() - minY);
-            if (!minMarked) {
-                saveStatus = "NOT SAVED: press Y for MIN first";
-            } else if (!aimed || !ready) {
+            if (!aimed || !ready) {
                 saveStatus = "NOT SAVED: wait for turret aimed + READY";
-            } else if (targetSpeed < minSpeed) {
-                saveStatus = String.format(Locale.US, "NOT SAVED: max %.0f is below min %.0f", targetSpeed, minSpeed);
-            } else if (moved > MAX_MOVE) {
-                saveStatus = String.format(Locale.US, "NOT SAVED: robot moved %.1f in since MIN. Press Back and redo.", moved);
             } else {
-                double maxSpeed = targetSpeed;
-                points.add(new double[]{distance, minSpeed, maxSpeed, (minSpeed + maxSpeed) / 2, maxSpeed - minSpeed,
+                points.add(new double[]{distance, targetSpeed, actualSpeed,
                         pose.x(), pose.y(), Math.toDegrees(pose.heading()), hiveX, hiveY, angleOffFront});
-                minMarked = false;
                 saveCsv();
+                if (saveStatus.equals("row saved to file")) {
+                    saveStatus = String.format(Locale.US, "SAVED: %.1f in @ %.0f", distance, targetSpeed);
+                }
             }
         }
         if (gamepad1.backWasPressed()) {
-            if (minMarked) {
-                minMarked = false;
-                saveStatus = "MIN cleared";
-            } else if (!points.isEmpty()) {
+            if (!points.isEmpty()) {
                 points.remove(points.size() - 1);
                 saveCsv();
                 saveStatus = "last row deleted";
@@ -476,8 +470,8 @@ public class ShotDistanceTuner extends OpMode {
                 out.write(line + "\n");
             }
             for (double[] p : points) {
-                out.write(String.format(Locale.US, "%.2f,%.0f,%.0f,%.1f,%.0f,%.1f,%.1f,%.1f,%.0f,%.0f,%.1f\n",
-                        p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]));
+                out.write(String.format(Locale.US, "%.2f,%.0f,%.0f,%.1f,%.1f,%.1f,%.0f,%.0f,%.1f\n",
+                        p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]));
             }
             saveStatus = "row saved to file";
         } catch (IOException e) {
