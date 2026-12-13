@@ -23,7 +23,7 @@ import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
  *   Left stick / right stick X   drive (field-centric) / turn
  *   X                            flywheel ON / OFF (starts ON at START; speed is automatic)
  *   Right trigger (hold)         shoot (stopper opens + kick; release = stopper closes)
- *   Right bumper                 intake ON / OFF
+ *   Right bumper                 intake ON / OFF (starts ON at START)
  *   Left trigger (hold)          intake reverse (spit out NECTAR)
  *   (Left bumper: flower arms UP / DOWN, commented out until the arms are back on the robot)
  *   Back                         reset position: only with the robot flush in our start corner
@@ -87,7 +87,7 @@ public abstract class AllianceTeleOpBase extends OpMode {
         stopper.close();
         shotFeeder.reset();
         flywheelOn = true; // spins up automatically at START (never at INIT: no motion before START)
-        intakeOn = false;
+        intakeOn = true; // runs from START; RB turns it off (watch G407: max 4 held, G408: no opponent NECTAR)
     }
 
     @Override

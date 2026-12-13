@@ -80,6 +80,8 @@ public abstract class AllianceAutoBase extends OpMode {
     private static final double ONCE_MS = 2000;
     private static final double SHOOT_RETRY_MS = 1000;   // extra feeding if a sensor still sees balls
     private static final double READY_WAIT_MS = 1000;    // max wait for flywheel READY before feeding anyway
+    /** Wait at least this long at a shot spot before the stopper opens (robot settles, balls are staged). */
+    private static final double MIN_SETTLE_BEFORE_SHOOT_MS = 300;
     private static final double GARDEN_SETTLE_MS = 3000; // intake keeps running at the GARDEN (.turt wait)
     private static final double PATH_TIMEOUT_MS = 5000;  // any path taking longer is ended
     private static final double TURRET_HOME_MS = 1500;
@@ -213,13 +215,15 @@ public abstract class AllianceAutoBase extends OpMode {
 
         switch (state) {
             case TO_SHOOT_A:
+                // Same as TeleOp: run the intake so the pre-loads are pulled tight against the stopper.
+                intakeOn = true;
                 if (pathDone) goTo(State.SHOOT_A);
                 break;
 
             case SHOOT_A:
             case SHOOT_B:
                 shootHeld = updateVolley(ready);
-                if (state == State.SHOOT_B) intakeOn = true; // until feeding starts (the kick takes over then)
+                intakeOn = true; // staging while waiting, like TeleOp (the kick sets its own power once feeding)
                 if (!shootHeld && feeding) { // volley finished
                     feeding = false;
                     if (state == State.SHOOT_A && !shootThenParkOnly() && (PICKUP_WITHOUT_SENSOR || isEmpty()) && !pickupDone) {
@@ -323,7 +327,8 @@ public abstract class AllianceAutoBase extends OpMode {
      */
     private boolean updateVolley(boolean ready) {
         if (!feeding) {
-            if (ready || stateTimer.milliseconds() >= READY_WAIT_MS) {
+            if (stateTimer.milliseconds() >= MIN_SETTLE_BEFORE_SHOOT_MS
+                    && (ready || stateTimer.milliseconds() >= READY_WAIT_MS)) {
                 feeding = true;
                 retried = false;
                 feedTimer.reset();
