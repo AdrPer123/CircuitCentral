@@ -19,7 +19,7 @@ public class RedAllianceTeleOp extends AllianceTeleOpBase {
 
     @Override
     protected Pose cornerStartPose() {
-        return new Pose(8.875, 8.875, Math.toRadians(0)); // same corner as ShotDistanceTuner
+        return new Pose(8.875, 8.875, Math.toRadians(90)); // COrner is at garden and back is along the line of the garden
     }
 
     @Override

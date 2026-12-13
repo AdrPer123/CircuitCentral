@@ -24,7 +24,7 @@ public class BlueAllianceTeleOp extends AllianceTeleOpBase {
 
     @Override
     protected Pose cornerStartPose() {
-        return new Pose(144 - 8.875, 8.875, Math.toRadians(180)); // red corner mirrored
+        return new Pose(135.125, 135.125, Math.toRadians(-90)); // BLUE GARDEN corner back against line of the garden
     }
 
     @Override
