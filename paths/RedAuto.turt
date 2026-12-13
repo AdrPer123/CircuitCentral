@@ -1,0 +1,199 @@
+{
+  "startPoint": {
+    "x": 9.172214182344428,
+    "y": 32.845934212070254,
+    "heading": "constant",
+    "degrees": 0,
+    "locked": false
+  },
+  "lines": [
+    {
+      "id": "line-mxlcxq89-n4zlck",
+      "name": "DriveToShoot",
+      "endPoint": {
+        "x": 22.6,
+        "y": 21.8,
+        "heading": "constant",
+        "degrees": 0
+      },
+      "controlPoints": [],
+      "color": "#8CD6B8",
+      "eventMarkers": [],
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "hidden": false
+    },
+    {
+      "id": "line-garden-approach",
+      "name": "ToGardenApproach (turns in place at SHOOT_A first)",
+      "endPoint": {
+        "x": 12.0,
+        "y": 22.0,
+        "heading": "constant",
+        "degrees": 270
+      },
+      "controlPoints": [],
+      "color": "#BB8A9D",
+      "eventMarkers": [],
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": ""
+    },
+    {
+      "id": "mxld8t5y-n4yrug",
+      "name": "GardenPush",
+      "endPoint": {
+        "x": 12.0,
+        "y": 12.5,
+        "heading": "constant",
+        "degrees": 270
+      },
+      "controlPoints": [],
+      "color": "#BB8A9D",
+      "eventMarkers": [],
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": ""
+    },
+    {
+      "id": "mxldriuh-p6ixdi",
+      "name": "",
+      "endPoint": {
+        "x": 22.6,
+        "y": 124.2,
+        "heading": "constant",
+        "degrees": 270
+      },
+      "controlPoints": [
+        {
+          "x": 26,
+          "y": 68
+        }
+      ],
+      "color": "#BA995C",
+      "eventMarkers": [],
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": ""
+    },
+    {
+      "id": "mxlds97e-yolxfz",
+      "name": "",
+      "endPoint": {
+        "x": 11,
+        "y": 108,
+        "heading": "constant",
+        "degrees": 270
+      },
+      "controlPoints": [],
+      "color": "#D96988",
+      "eventMarkers": [],
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": ""
+    }
+  ],
+  "shapes": [
+    {
+      "id": "biobuzz-hive-red",
+      "name": "HiveRedSide",
+      "vertices": [
+        {
+          "x": 46.5,
+          "y": 92
+        },
+        {
+          "x": 46.5,
+          "y": 52
+        },
+        {
+          "x": 49,
+          "y": 52
+        },
+        {
+          "x": 49,
+          "y": 92
+        }
+      ],
+      "color": "#3f3f3f",
+      "fillColor": "#fca5a5",
+      "type": "obstacle"
+    },
+    {
+      "id": "biobuzz-hive-blue",
+      "name": "HiveBlueSide",
+      "vertices": [
+        {
+          "x": 95,
+          "y": 92
+        },
+        {
+          "x": 95,
+          "y": 52
+        },
+        {
+          "x": 97.5,
+          "y": 52
+        },
+        {
+          "x": 97.5,
+          "y": 92
+        }
+      ],
+      "color": "#3f3f3f",
+      "fillColor": "#fca5a5",
+      "type": "obstacle"
+    }
+  ],
+  "sequence": [
+    {
+      "kind": "path",
+      "lineId": "line-mxlcxq89-n4zlck"
+    },
+    {
+      "kind": "wait",
+      "id": "mxld8pmg-6iwouy",
+      "name": "",
+      "durationMs": 3000,
+      "locked": false
+    },
+    {
+      "kind": "path",
+      "lineId": "line-garden-approach"
+    },
+    {
+      "kind": "path",
+      "lineId": "mxld8t5y-n4yrug"
+    },
+    {
+      "kind": "wait",
+      "id": "mxldrce3-nsbvcs",
+      "name": "",
+      "durationMs": 3000,
+      "locked": false
+    },
+    {
+      "kind": "path",
+      "lineId": "mxldriuh-p6ixdi"
+    },
+    {
+      "kind": "wait",
+      "id": "mxlds2oy-6g92mj",
+      "name": "",
+      "durationMs": 3000,
+      "locked": false
+    },
+    {
+      "kind": "path",
+      "lineId": "mxlds97e-yolxfz"
+    }
+  ],
+  "extraData": {}
+}

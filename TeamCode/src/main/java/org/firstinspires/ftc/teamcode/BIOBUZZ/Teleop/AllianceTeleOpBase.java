@@ -21,7 +21,7 @@ import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
  *
  * GAMEPAD 1
  *   Left stick / right stick X   drive (field-centric) / turn
- *   X                            flywheel ON / OFF (speed is automatic)
+ *   X                            flywheel ON / OFF (starts ON at START; speed is automatic)
  *   Right trigger (hold)         shoot (stopper opens + kick; release = stopper closes)
  *   Right bumper                 intake ON / OFF
  *   Left trigger (hold)          intake reverse (spit out NECTAR)
@@ -86,7 +86,7 @@ public abstract class AllianceTeleOpBase extends OpMode {
         // flowerOpener.raise();
         stopper.close();
         shotFeeder.reset();
-        flywheelOn = false;
+        flywheelOn = true; // spins up automatically at START (never at INIT: no motion before START)
         intakeOn = false;
     }
 

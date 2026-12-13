@@ -83,6 +83,11 @@ public class ShotFeeder {
         mode = KickMode.values()[(mode.ordinal() + 1) % KickMode.values().length];
     }
 
+    /** Set the kick mode directly (AUTO switches ONCE -> REPEAT during a volley). Safe while shooting. */
+    public void setMode(KickMode newMode) {
+        mode = newMode;
+    }
+
     public void nextTimeStep() {
         timeStepIndex = (timeStepIndex + 1) % TIME_STEPS.length;
     }

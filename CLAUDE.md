@@ -53,6 +53,9 @@ These rules are non-negotiable. Do not deviate from them without explicit approv
 
 3. **Localization via GoBilda Pinpoint on I2C port 0.** Robot coordinates (x, y, heading) are
    tracked by the GoBilda Pinpoint Odometry Computer, wired to **I2C port 0** on the hub.
+   (Dec 13 2026: it is on the **Expansion Hub**; the Control Hub's I2C bus 0 holds the built-in
+   `imu`. The configuration must list `pinpoint` as a goBILDA Pinpoint on the Expansion Hub I2C bus
+   it is physically plugged into.)
    - Access it through the SDK driver `com.qualcomm.hardware.gobilda.GoBildaPinpointDriver`
      (see `FtcRobotController/.../external/samples/SensorGoBildaPinpoint.java` for reference).
    - Call `update()` every loop before reading the pose, and read position with
@@ -130,6 +133,13 @@ method yet; add one when you next touch a subsystem.
   `OuttakeSetup.speedForDistance`). Start pose comes from `PoseStorage` (set by AUTO) or the alliance's
   start corner; blue = red mirrored across x = 72 (check on the robot).
 
+**`BIOBUZZ/Auto/`** — competition AUTOs, all code in `AllianceAutoBase` (Pedro paths, same turret
+aiming / flywheel formula / kick as TeleOp; each volley kicks ONCE, then REPEAT; saves the end pose to
+`PoseStorage`). `RedAuto` / `BlueAuto`: shoot 4 → turn in place → GARDEN pickup → SHOOT_B → PARK.
+`RedAutoShootPark` / `BlueAutoShootPark`: shoot 4 → PARK. Red setup: back flush on the left wall,
+facing 0°, start (9.17, 32.85). Blue = red rotated 180° about the field center (`BLUE_USES_ROTATION`,
+not verified on a real field). Turtle Tracer files for the paths are in `paths/` at the repo root.
+
 **`BIOBUZZ/LimeLight/`** — Limelight 3A and turret aiming:
 - `LimelightSetup` — Limelight wrapper (`limelight`).
 - `TurretMechanismTutorial`, `TurretMechanismAdvanced` — turret motor (`turret_motor`) control classes.
@@ -156,7 +166,7 @@ Every name passed to `hardwareMap.get(...)` / `hwMap.get(...)` in `BIOBUZZ/` and
 | Front right drive | `right_front_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
 | Back left drive | `left_back_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
 | Back right drive | `right_back_motor` | `MecanumDrive`, `pedro/Constants` | yes ⚠ |
-| Pinpoint (I2C 0) | `pinpoint` | `Teleop/Localization`, `pedro/Constants` | yes |
+| Pinpoint (Expansion Hub I2C) | `pinpoint` | `Teleop/Localization`, `pedro/Constants` | yes |
 | Hub IMU | `imu` | `MecanumDrive`, AprilTag test OpModes | yes |
 | Flywheel | `flywheel_motor` | `OuttakeSetup` (so `ShotDistanceTuner`), `FlywheelTuner`, `servoTest`, `PDTuningWithOdometry` | yes |
 | Intake motors | `left_intake_motor`, `right_intake_motor` | `IntakeSetup` | yes |

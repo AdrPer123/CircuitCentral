@@ -1,0 +1,124 @@
+{
+  "startPoint": {
+    "x": 134.828,
+    "y": 111.154,
+    "heading": "constant",
+    "degrees": 180,
+    "locked": false
+  },
+  "lines": [
+    {
+      "id": "line-mxlcxq89-n4zlck",
+      "name": "DriveToShoot",
+      "endPoint": {
+        "x": 121.4,
+        "y": 122.2,
+        "heading": "constant",
+        "degrees": 180
+      },
+      "controlPoints": [],
+      "color": "#8CD6B8",
+      "eventMarkers": [],
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "hidden": false
+    },
+    {
+      "id": "mxlds97e-yolxfz",
+      "name": "ToPark",
+      "endPoint": {
+        "x": 133,
+        "y": 36,
+        "heading": "linear",
+        "degrees": 90,
+        "startDeg": 180,
+        "endDeg": 90
+      },
+      "controlPoints": [
+        {
+          "x": 120.0,
+          "y": 72.0
+        }
+      ],
+      "color": "#D96988",
+      "eventMarkers": [],
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": ""
+    }
+  ],
+  "shapes": [
+    {
+      "id": "biobuzz-hive-red",
+      "name": "HiveRedSide",
+      "vertices": [
+        {
+          "x": 46.5,
+          "y": 92
+        },
+        {
+          "x": 46.5,
+          "y": 52
+        },
+        {
+          "x": 49,
+          "y": 52
+        },
+        {
+          "x": 49,
+          "y": 92
+        }
+      ],
+      "color": "#3f3f3f",
+      "fillColor": "#fca5a5",
+      "type": "obstacle"
+    },
+    {
+      "id": "biobuzz-hive-blue",
+      "name": "HiveBlueSide",
+      "vertices": [
+        {
+          "x": 95,
+          "y": 92
+        },
+        {
+          "x": 95,
+          "y": 52
+        },
+        {
+          "x": 97.5,
+          "y": 52
+        },
+        {
+          "x": 97.5,
+          "y": 92
+        }
+      ],
+      "color": "#3f3f3f",
+      "fillColor": "#fca5a5",
+      "type": "obstacle"
+    }
+  ],
+  "sequence": [
+    {
+      "kind": "path",
+      "lineId": "line-mxlcxq89-n4zlck"
+    },
+    {
+      "kind": "wait",
+      "id": "mxld8pmg-6iwouy",
+      "name": "",
+      "durationMs": 3000,
+      "locked": false
+    },
+    {
+      "kind": "path",
+      "lineId": "mxlds97e-yolxfz"
+    }
+  ],
+  "extraData": {}
+}
