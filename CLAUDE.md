@@ -136,7 +136,8 @@ method yet; add one when you next touch a subsystem.
 **`BIOBUZZ/Auto/`** — competition AUTOs, all code in `AllianceAutoBase` (Pedro paths, same turret
 aiming / flywheel formula / kick as TeleOp; each volley kicks ONCE, then REPEAT; saves the end pose to
 `PoseStorage`). `RedAuto` / `BlueAuto`: shoot 4 → turn in place → GARDEN pickup → SHOOT_B → PARK.
-`RedAutoShootPark` / `BlueAutoShootPark`: shoot 4 → PARK. Red setup: back flush on the left wall,
+`RedAutoShootPark` / `BlueAutoShootPark`: shoot 4 → PARK. `RedAutoPark` / `BlueAutoPark` ("Park Only"):
+start flush in the far corner of the side wall (8.875, 135.125, 0°), drive straight to PARK, nothing else. Red setup: back flush on the left wall,
 facing 0°, start (9.17, 32.85). Blue = red rotated 180° about the field center (`BLUE_USES_ROTATION`,
 not verified on a real field). Turtle Tracer files for the paths are in `paths/` at the repo root.
 

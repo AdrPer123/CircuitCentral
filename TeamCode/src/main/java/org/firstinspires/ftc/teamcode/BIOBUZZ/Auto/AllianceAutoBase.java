@@ -25,12 +25,12 @@ import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
  *   -> turn in place to 270 deg at SHOOT_A -> GARDEN_APPROACH (12, 22)
  *   -> straight into GARDEN (12, 12.5) with the intake on, intake 3 s
  *   -> curve via (26, 68) -> SHOOT_B (22.6, 124.2) with the intake still on, fire at the red far cell
- *   -> PARK (11, 108)
+ *   -> PARK (14, 108)
  *   then the turret turns back to straight ahead and the pose is saved for TeleOp.
  *   Heading is 270 deg from SHOOT_A on.
  *
  * SHOOT + PARK variant (shootThenParkOnly() = true, RedAutoShootPark / BlueAutoShootPark):
- *   START -> SHOOT_A, fire the 4 pre-loads -> curve via (24, 72) -> PARK (11, 108).
+ *   START -> SHOOT_A, fire the 4 pre-loads -> curve via (24, 72) -> PARK (14, 108).
  *   No GARDEN pickup, no SHOOT_B.
  *
  * GARDEN pickup: runs without a ball sensor (PICKUP_WITHOUT_SENSOR). Rule G407: never hold more
@@ -66,9 +66,12 @@ public abstract class AllianceAutoBase extends OpMode {
      *  then drives straight in with the intake on. Dec 13: turning during a slow push crawled and timed out. */
     private static final double[] GARDEN_APPROACH = {GARDEN[0], 22.0, 270};
     private static final double[] SHOOT_B = {22.6, 124.2, 270};
-    private static final double[] PARK = {11.0, 108.0, 270};
+    private static final double[] PARK = {14.0, 108.0, 270}; // Dec 13: x 11 -> 14, 3 in more gap so it does not touch the side wall
     private static final double[] CONTROL_GARDEN_TO_SHOOT_B = {26.0, 68.0};
     private static final double[] CONTROL_SHOOT_A_TO_PARK = {24.0, 72.0}; // Shoot+Park, or pickup skipped
+    /** PARK ONLY start: flush in the far corner of our side wall (back on the x = 0 wall, side on the y = 144
+     *  far wall), facing 0 deg. 8.875 = half of the 17.75 in robot. */
+    private static final double[] CORNER_START = {8.875, 144 - 8.875, 0};
 
     /** true = do the GARDEN pickup even without a ball sensor (trajectory.turt). */
     private static final boolean PICKUP_WITHOUT_SENSOR = true;
@@ -121,6 +124,11 @@ public abstract class AllianceAutoBase extends OpMode {
 
     protected abstract Alliance alliance();
 
+    /** true = start in the corner (CORNER_START) and only drive to PARK: no shooting, flywheel, intake or turret. */
+    protected boolean parkOnly() {
+        return false;
+    }
+
     /** true = shoot the 4 pre-loads, then PARK (no GARDEN pickup, no SHOOT_B). */
     protected boolean shootThenParkOnly() {
         return false;
@@ -151,14 +159,16 @@ public abstract class AllianceAutoBase extends OpMode {
         intake.init(hardwareMap);
         turret.init(hardwareMap); // resets the turret encoder: turret must point straight ahead now
         stopper.init(hardwareMap); // no motion at INIT
-        follower.setPose(pose(START));
-        telemetry.addData("Alliance", alliance());
+        follower.setPose(pose(startPose()));
+        telemetry.addData("Alliance", "%s%s", alliance(), parkOnly() ? " PARK ONLY" : "");
         if (alliance() == Alliance.BLUE) {
             telemetry.addLine("BLUE TRANSFORM NOT VERIFIED (" + (BLUE_USES_ROTATION ? "rotation" : "mirror") + ")");
         }
         telemetry.addData("Start", "x %.1f  y %.1f  heading %.0f",
-                pose(START).x(), pose(START).y(), Math.toDegrees(pose(START).heading()));
-        telemetry.addLine("Back flush on the side wall, turret straight ahead, 4 POLLEN loaded.");
+                pose(startPose()).x(), pose(startPose()).y(), Math.toDegrees(pose(startPose()).heading()));
+        telemetry.addLine(parkOnly()
+                ? "Flush in the far corner: back on the side wall, side on the far wall, facing the field."
+                : "Back flush on the side wall, turret straight ahead, 4 POLLEN loaded.");
     }
 
     @Override
@@ -167,12 +177,17 @@ public abstract class AllianceAutoBase extends OpMode {
         turret.start();
         stopper.close();
         shotFeeder.reset();
-        follower.setPose(pose(START));
+        follower.setPose(pose(startPose()));
         feeding = false;
         retried = false;
         pickupDone = false;
         maxLoopMs = 0;
         loopTimer.reset();
+        if (parkOnly()) { // straight to PARK, keeping the start heading (no turning)
+            goTo(State.TO_PARK);
+            follower.follow(Paths.line(pose(CORNER_START), pose(PARK)).constant(pose(CORNER_START).heading()));
+            return;
+        }
         goTo(State.TO_SHOOT_A);
         if (TURN_ON_FIRST_PATH) { // turns from the start heading to 270 deg while driving (90 deg right turn)
             follower.follow(Paths.line(pose(START), pose(SHOOT_A)).linear(pose(START), pose(SHOOT_A)));
@@ -197,7 +212,7 @@ public abstract class AllianceAutoBase extends OpMode {
         double globalTurretAngle = Math.toDegrees(pose.heading()) + localTurretAngle;
         double aimError = wrapDegrees(Math.toDegrees(Math.atan2(cellY - pose.y(), cellX - pose.x())) - globalTurretAngle);
 
-        boolean flywheelOn = state != State.TURRET_HOME && state != State.DONE;
+        boolean flywheelOn = !parkOnly() && state != State.TURRET_HOME && state != State.DONE;
         double targetSpeed = OuttakeSetup.speedForDistance(distance);
         outtake.setOuttakeVelocity(flywheelOn ? targetSpeed : 0);
         double actualSpeed = outtake.getOuttakeVelocity();
@@ -275,7 +290,7 @@ public abstract class AllianceAutoBase extends OpMode {
                 break;
 
             case TO_PARK:
-                if (pathDone) goTo(State.TURRET_HOME);
+                if (pathDone) goTo(parkOnly() ? State.DONE : State.TURRET_HOME);
                 break;
 
             case TURRET_HOME:
@@ -291,7 +306,7 @@ public abstract class AllianceAutoBase extends OpMode {
                 break;
         }
 
-        turret.update(state != State.DONE, aimError, localTurretAngle);
+        turret.update(state != State.DONE && !parkOnly(), aimError, localTurretAngle); // false = power 0
         if (state == State.DONE) TurretMechanismAdvanced.turret.setPower(0);
         double feedPower = shotFeeder.update(shootHeld, intakeOn ? 1.0 : 0.0);
         intake.setIntakePow(feedPower);
@@ -363,9 +378,18 @@ public abstract class AllianceAutoBase extends OpMode {
     }
 
     private Path curve(double[] from, double[] control, double[] to) {
-        Pose controlPose = pose(new double[]{control[0], control[1], 0});
-        return Paths.curve(pose(from), new Pose(controlPose.x(), controlPose.y()), pose(to))
+        return Paths.curve(pose(from), controlPoint(control), pose(to))
                 .constant(pose(to).heading());
+    }
+
+    /** Red control point {x, y} -> this alliance's control point. */
+    private Pose controlPoint(double[] control) {
+        Pose controlPose = pose(new double[]{control[0], control[1], 0});
+        return new Pose(controlPose.x(), controlPose.y());
+    }
+
+    private double[] startPose() {
+        return parkOnly() ? CORNER_START : START;
     }
 
     /** Red pose {x, y, heading_deg} -> this alliance's pose (heading in radians). */
