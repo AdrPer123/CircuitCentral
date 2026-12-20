@@ -10,6 +10,7 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.utils.Timer;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
+import org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight.LimelightAim;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight.TurretMechanismAdvanced;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.IntakeSetup;
 import org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop.OuttakeSetup;
@@ -54,6 +55,9 @@ public abstract class BioBuzzAuto extends OpMode {
     // lower it if they land ahead. 0 = no leading.
     static final double FLIGHT_TIME_S   = 0.4;
     static final double TURRET_READY_DEG = 4;  // only feed when the turret is within this many degrees of its aim
+    // Limelight "on target" check (LimelightAim.aimed) only applies below this robot speed (in/s).
+    // While moving, the turret leads the shot on purpose, so the tag is meant to be off-centre.
+    static final double VISION_GATE_MAX_SPEED = 5;
     // Turret: 536.7 ticks per motor rev x 4:1 gear (TurretTrackingLLandPinpoint), so ticks per turret degree.
     static final double TURRET_TICKS_PER_DEG = 536.7 * 4.0 / 360.0;
     static final double TURRET_LIMIT_DEG     = 170;  // never aim past this (cable safety)
@@ -73,6 +77,8 @@ public abstract class BioBuzzAuto extends OpMode {
     private final IntakeSetup intake = new IntakeSetup();
     private final OuttakeSetup outtake = new OuttakeSetup();
     private final TurretMechanismAdvanced turret = new TurretMechanismAdvanced();
+    private final LimelightAim vision = new LimelightAim(); // HIVE AprilTag: corrects the turret aim
+    private double aimDeg = 0;  // turret angle to aim at this loop (odometry + camera correction + lead)
 
     private final Timer stateTimer = new Timer();
     private final Timer shotTimer = new Timer();
@@ -136,39 +142,66 @@ public abstract class BioBuzzAuto extends OpMode {
         return Math.abs(outtake.getOuttakeVelocity() - LAUNCHER_VELOCITY) <= LAUNCHER_READY_TOLERANCE;
     }
 
-    private boolean turretReady(Pose pose) {
-        return Math.abs(turretTargetDeg(pose) - turretCurrentDeg()) <= TURRET_READY_DEG;
+    private boolean turretReady() {
+        return Math.abs(aimDeg - turretCurrentDeg()) <= TURRET_READY_DEG;
+    }
+
+    private double robotSpeed() {
+        return Math.hypot(velocity.vx, velocity.vy);
+    }
+
+    /** Limelight agrees we're on the HIVE (or no tag in view, or moving: then trust odometry). */
+    private boolean visionReady() {
+        return robotSpeed() > VISION_GATE_MAX_SPEED || vision.aimed();
     }
 
     /** Only run the feeder while the flywheel is at speed AND the turret is on target. */
-    private void updateFeeder(Pose pose) {
+    private void updateFeeder() {
         if (!feeding) return;
-        if (flywheelReady() && turretReady(pose)) outtake.Servo_release();
+        if (flywheelReady() && turretReady() && visionReady()) outtake.Servo_release();
         else outtake.Servo_stop();
     }
 
     /**
-     * Turret angle (degrees from its INIT direction, CCW positive) that points at the HIVE.
-     * While moving, a shot also carries the robot's velocity, so aim at a point shifted
-     * against that velocity by FLIGHT_TIME_S: the shot then drifts onto the HIVE.
+     * Turret angle (degrees from its INIT direction, CCW positive) that points at the HIVE,
+     * from odometry only. leadS > 0 aims at a point shifted against the robot's velocity by
+     * that many seconds: a moving shot carries the robot's velocity and drifts onto the HIVE.
      */
-    private double turretTargetDeg(Pose pose) {
-        double targetX = aimX - velocity.vx * FLIGHT_TIME_S;
-        double targetY = aimY - velocity.vy * FLIGHT_TIME_S;
+    private double odometryAimDeg(Pose pose, double leadS) {
+        double targetX = aimX - velocity.vx * leadS;
+        double targetY = aimY - velocity.vy * leadS;
         double fieldAngle = Math.atan2(targetY - pose.y(), targetX - pose.x());
-        double rel = Math.toDegrees(fieldAngle - pose.heading()) - TURRET_HOME_DEG;
-        rel = ((rel % 360) + 540) % 360 - 180; // wrap to [-180, 180)
-        return Math.max(-TURRET_LIMIT_DEG, Math.min(TURRET_LIMIT_DEG, rel));
+        return wrapDeg(Math.toDegrees(fieldAngle - pose.heading()) - TURRET_HOME_DEG);
+    }
+
+    /**
+     * Once per loop: odometry aim, corrected by the Limelight, plus the moving-shot lead.
+     * The camera sees the HIVE itself, so it corrects the aim WITHOUT lead; the lead is added after.
+     */
+    private void updateAim(Pose pose) {
+        double noLead = odometryAimDeg(pose, 0);
+        double lead = wrapDeg(odometryAimDeg(pose, FLIGHT_TIME_S) - noLead);
+        double corrected = vision.turretTargetDeg(noLead, turretCurrentDeg(), turretSpeedDegS(),
+                TURRET_LIMIT_DEG);
+        aimDeg = Math.max(-TURRET_LIMIT_DEG, Math.min(TURRET_LIMIT_DEG, corrected + lead));
+    }
+
+    private static double wrapDeg(double deg) {
+        return ((deg % 360) + 540) % 360 - 180; // wrap to [-180, 180)
     }
 
     private double turretCurrentDeg() {
         return TURRET_SIGN * turret.getCurrentPosition() / TURRET_TICKS_PER_DEG;
     }
 
+    private double turretSpeedDegS() {
+        return TURRET_SIGN * TurretMechanismAdvanced.turret.getVelocity() / TURRET_TICKS_PER_DEG;
+    }
+
     /** Called every loop, so the turret tracks the HIVE while driving (uses the team's turret PD). */
-    private void aimTurret(Pose pose) {
+    private void aimTurret() {
         double current = turretCurrentDeg();
-        double error = TURRET_SIGN * (turretTargetDeg(pose) - current);
+        double error = TURRET_SIGN * (aimDeg - current);
         turret.update(true, error, current);
     }
     // ------------------------------------------------------------------------
@@ -240,6 +273,7 @@ public abstract class BioBuzzAuto extends OpMode {
         outtake.init(hardwareMap);
         outtake.hood_servo_adjust(0);   // hood to OuttakeSetup's default position (0.3)
         turret.init(hardwareMap);       // resets the turret encoder: it must point at the HIVE now
+        vision.init(hardwareMap);
 
         follower = Constants.create(hardwareMap);
         buildPoses();
@@ -247,6 +281,7 @@ public abstract class BioBuzzAuto extends OpMode {
         follower.setPose(START);
 
         telemetry.addData("Alliance", isBlue() ? "BLUE" : "RED");
+        telemetry.addData("Limelight", vision.found() ? "ok" : "NOT FOUND - aiming by odometry only");
         telemetry.addLine("Robot centered on your alliance wall, center 9 in from it,");
         telemetry.addLine("INTAKE FACING THE WALL, turret pointing out the back at the HIVE.");
         telemetry.update();
@@ -255,6 +290,7 @@ public abstract class BioBuzzAuto extends OpMode {
     @Override
     public void start() {
         turret.start();
+        vision.start();
         setState(0);
     }
 
@@ -263,21 +299,28 @@ public abstract class BioBuzzAuto extends OpMode {
         follower.update();
         Pose pose = follower.pose();
         velocity = follower.velocity();
-        aimTurret(pose);
+        vision.update();
+        updateAim(pose);
+        aimTurret();
         autoUpdate();
-        updateFeeder(pose);
+        updateFeeder();
 
         telemetry.addData("State", state);
         telemetry.addData("X", "%.1f", pose.x());
         telemetry.addData("Y", "%.1f", pose.y());
         telemetry.addData("Heading (deg)", "%.1f", Math.toDegrees(pose.heading()));
         telemetry.addData("Turret target / actual (deg)", "%.1f / %.1f",
-                turretTargetDeg(pose), turretCurrentDeg());
+                aimDeg, turretCurrentDeg());
         telemetry.addData("Flywheel target / actual", "%.0f / %.0f",
                 LAUNCHER_VELOCITY, outtake.getOuttakeVelocity());
-        telemetry.addData("Speed (in/s)", "%.1f", Math.hypot(velocity.vx, velocity.vy));
-        telemetry.addData("Feeding / flywheel ready / turret ready", "%b / %b / %b",
-                feeding, flywheelReady(), turretReady(pose));
+        telemetry.addData("Speed (in/s)", "%.1f", robotSpeed());
+        telemetry.addData("Limelight", !vision.found() ? "NOT FOUND"
+                : vision.hasTarget()
+                    ? String.format("tag %d  tx %.1f  dist %.1f in  bias %.1f deg",
+                        vision.tagId(), vision.txDeg(), vision.distanceIn(), vision.aimBiasDeg())
+                    : String.format("no tag  (bias %.1f deg)", vision.aimBiasDeg()));
+        telemetry.addData("Feeding / flywheel / turret / camera ready", "%b / %b / %b / %b",
+                feeding, flywheelReady(), turretReady(), visionReady());
         telemetry.update();
     }
 
@@ -288,5 +331,6 @@ public abstract class BioBuzzAuto extends OpMode {
         feedOff();
         launcherOff();
         TurretMechanismAdvanced.turret.setPower(0);
+        vision.stop();
     }
 }
