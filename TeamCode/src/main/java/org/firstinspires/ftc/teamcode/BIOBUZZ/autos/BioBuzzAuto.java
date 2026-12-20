@@ -66,8 +66,11 @@ public abstract class BioBuzzAuto extends OpMode {
     static final double TURRET_HOME_DEG = 180;
     // If the turret turns AWAY from the HIVE, set this to -1.
     static final double TURRET_SIGN     = 1;
-    // Where the turret aims (RED coords). Middle of the red side of the HIVE.
-    static final double AIM_X = 55, AIM_Y = 72;
+    // Where the turret aims: the UPWARD-FACING CELL of our HIVE, picked by the Limelight from the
+    // HIVE AprilTags and switched after every TIP. Aim points and tag IDs: LimeLight/LimelightAim.java.
+    // After a TIP mid-volley, keep the volley going at least this long so the turret can swing
+    // to the other CELL and the rest of the POLLEN goes for a second TIP.
+    static final double RETARGET_S = 0.6;
     // ------------------------------------------------------------------------
 
     /** Chassis heading for the whole auto (RED): intake faces the red side wall. */
@@ -82,6 +85,8 @@ public abstract class BioBuzzAuto extends OpMode {
 
     private final Timer stateTimer = new Timer();
     private final Timer shotTimer = new Timer();
+    private final Timer sinceTipTimer = new Timer();  // time since the Limelight last saw a TIP
+    private int tipsHandled = 0;
     private int state = 0;
     private double aimX, aimY;
     private boolean feeding = false;
@@ -111,8 +116,18 @@ public abstract class BioBuzzAuto extends OpMode {
         TOP_FLOWER      = p(61, 134);   // intake reaches the FLOWER from its side
         LAUNCH_NORTH    = p(26, 112);
         PARK            = p(13, 104);
-        aimX = isBlue() ? 144 - AIM_X : AIM_X;
-        aimY = isBlue() ? 144 - AIM_Y : AIM_Y;
+        updateAimPoint();
+    }
+
+    /** Aim at the upward CELL of our HIVE (between the CELLS until the Limelight knows). */
+    private void updateAimPoint() {
+        aimX = vision.aimX();
+        aimY = vision.aimY();
+    }
+
+    /** True once RETARGET_S has passed since the last TIP (the turret has swung to the new CELL). */
+    private boolean retargeted() {
+        return sinceTipTimer.seconds() >= RETARGET_S;
     }
 
     // ---- The route, in order ----------------------------------------------
@@ -232,7 +247,7 @@ public abstract class BioBuzzAuto extends OpMode {
             shotStarted = true;
             shotTimer.reset();
         }
-        if (shotStarted && pathDone() && shotTimer.seconds() >= LAUNCH_TIME_S) {
+        if (shotStarted && pathDone() && shotTimer.seconds() >= LAUNCH_TIME_S && retargeted()) {
             feedOff();
             shotStarted = false;
             return true;
@@ -257,7 +272,7 @@ public abstract class BioBuzzAuto extends OpMode {
             case 6:  if (shootOnTheWay()) { intakeOn(); go(toLeftFlower, 8); } break;
             case 8:  if (pathDone()) setState(9); break;
             case 9:  if (waited(FLOWER_INTAKE_S)) { intakeOff(); feedOn(); setState(10); } break;
-            case 10: if (waited(LAUNCH_TIME_S)) { feedOff(); intakeOn(); go(toTopFlower, 11); } break;
+            case 10: if (waited(LAUNCH_TIME_S) && retargeted()) { feedOff(); intakeOn(); go(toTopFlower, 11); } break;
             case 11: if (pathDone()) setState(12); break;
             case 12: if (waited(FLOWER_INTAKE_S)) { go(scoreTopFlower, 13); } break;
             case 13: if (shootOnTheWay()) { launcherOff(); go(park, 15); } break;
@@ -273,7 +288,9 @@ public abstract class BioBuzzAuto extends OpMode {
         outtake.init(hardwareMap);
         outtake.hood_servo_adjust(0);   // hood to OuttakeSetup's default position (0.3)
         turret.init(hardwareMap);       // resets the turret encoder: it must point at the HIVE now
-        vision.init(hardwareMap);
+        // Start the camera now, so it already knows which CELL is up when the match starts.
+        vision.init(hardwareMap, isBlue());
+        vision.start();
 
         follower = Constants.create(hardwareMap);
         buildPoses();
@@ -287,10 +304,23 @@ public abstract class BioBuzzAuto extends OpMode {
         telemetry.update();
     }
 
+    /** While waiting for START: the Limelight looks at the HIVE (nothing moves). */
+    @Override
+    public void init_loop() {
+        vision.update();
+        updateAimPoint();
+        telemetry.addData("Alliance", isBlue() ? "BLUE" : "RED");
+        telemetry.addData("HIVE (Limelight)", vision.status());
+        telemetry.addLine(vision.upCell() == LimelightAim.Cell.UNKNOWN
+                ? "Can't tell which CELL is up yet: will aim between the CELLS until it can."
+                : "Ready: aiming at the upward CELL.");
+        telemetry.update();
+    }
+
     @Override
     public void start() {
         turret.start();
-        vision.start();
+        tipsHandled = vision.tipsSeen();
         setState(0);
     }
 
@@ -300,6 +330,11 @@ public abstract class BioBuzzAuto extends OpMode {
         Pose pose = follower.pose();
         velocity = follower.velocity();
         vision.update();
+        if (vision.tipsSeen() != tipsHandled) {   // the HIVE just TIPPED: swing to the other CELL
+            tipsHandled = vision.tipsSeen();
+            sinceTipTimer.reset();
+        }
+        updateAimPoint();
         updateAim(pose);
         aimTurret();
         autoUpdate();
@@ -314,11 +349,8 @@ public abstract class BioBuzzAuto extends OpMode {
         telemetry.addData("Flywheel target / actual", "%.0f / %.0f",
                 LAUNCHER_VELOCITY, outtake.getOuttakeVelocity());
         telemetry.addData("Speed (in/s)", "%.1f", robotSpeed());
-        telemetry.addData("Limelight", !vision.found() ? "NOT FOUND"
-                : vision.hasTarget()
-                    ? String.format("tag %d  tx %.1f  dist %.1f in  bias %.1f deg",
-                        vision.tagId(), vision.txDeg(), vision.distanceIn(), vision.aimBiasDeg())
-                    : String.format("no tag  (bias %.1f deg)", vision.aimBiasDeg()));
+        telemetry.addData("HIVE (Limelight)", vision.status());
+        telemetry.addData("TIPS this auto", vision.tipsSeen() + " (20 pts each)");
         telemetry.addData("Feeding / flywheel / turret / camera ready", "%b / %b / %b / %b",
                 feeding, flywheelReady(), turretReady(), visionReady());
         telemetry.update();
