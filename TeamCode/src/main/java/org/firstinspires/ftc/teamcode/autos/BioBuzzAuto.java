@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.shooting.LaunchCalculator;
+import org.firstinspires.ftc.teamcode.shooting.LimelightAim;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
 
 /**
@@ -83,6 +84,7 @@ public abstract class BioBuzzAuto extends OpMode {
     private int state = 0;
     private DcMotorEx intakeLeft, intakeRight, launcher, feeder, turret;
     private Servo stopper;
+    private final LimelightAim vision = new LimelightAim(); // HIVE AprilTag: corrects aim + distance
     private double aimX, aimY;
     private boolean launcherOn = false;     // should the launcher be spinning?
     private boolean feedRequested = false;  // does the auto want to shoot right now?
@@ -174,15 +176,20 @@ public abstract class BioBuzzAuto extends OpMode {
         return launcher == null || LaunchCalculator.atSpeed(launcher.getVelocity(), launcherTarget);
     }
 
+    /** Distance to the HIVE: measured by the Limelight when it sees the tag, else odometry. */
+    private double shotDistance(Pose pose) {
+        return vision.shotDistanceIn(LaunchCalculator.distance(pose, aimX, aimY));
+    }
+
     /**
      * Called every loop. Sets the launcher speed from the robot's distance to the HIVE,
-     * and only lets the feeder push POLLEN in while the launcher is at that speed
-     * (so every shot leaves at the right speed, even right after the previous one slowed it down).
+     * and only lets the feeder push POLLEN in while the launcher is at that speed AND the
+     * turret is on target (so no POLLEN is wasted on a slow or off-target shot).
      */
     private void updateLauncher(Pose pose) {
-        launcherTarget = LaunchCalculator.velocityFor(pose, aimX, aimY);
+        launcherTarget = LaunchCalculator.velocityForDistance(shotDistance(pose));
         if (launcher != null && launcherOn) launcher.setVelocity(launcherTarget);
-        if (feedRequested) setFeed(launcherReady() ? 1 : 0);
+        if (feedRequested) setFeed(launcherReady() && vision.aimed() ? 1 : 0);
     }
 
     /** Turret angle (degrees from its INIT direction) that points at the HIVE. */
@@ -190,10 +197,14 @@ public abstract class BioBuzzAuto extends OpMode {
         return LaunchCalculator.turretAngleDeg(pose, aimX, aimY, TURRET_HOME_DEG, TURRET_LIMIT_DEG);
     }
 
-    /** Called every loop, so the turret tracks the HIVE while driving. */
+    /** Called every loop, so the turret tracks the HIVE while driving (camera-corrected). */
     private void aimTurret(Pose pose) {
         if (turret == null) return;
-        turret.setTargetPosition((int) Math.round(turretAngleDeg(pose) * TURRET_TICKS_PER_DEG));
+        double deg = vision.turretTargetDeg(turretAngleDeg(pose),
+                turret.getCurrentPosition() / TURRET_TICKS_PER_DEG,
+                turret.getVelocity() / TURRET_TICKS_PER_DEG,
+                TURRET_LIMIT_DEG);
+        turret.setTargetPosition((int) Math.round(deg * TURRET_TICKS_PER_DEG));
         turret.setMode(DcMotor.RunMode.RUN_TO_POSITION);
         turret.setPower(TURRET_POWER);
     }
@@ -281,6 +292,8 @@ public abstract class BioBuzzAuto extends OpMode {
             turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         }
 
+        vision.init(hardwareMap);
+
         follower = Constants.createFollower(hardwareMap);
         buildPoses();
         buildPaths();
@@ -294,6 +307,7 @@ public abstract class BioBuzzAuto extends OpMode {
         telemetry.addData(TURRET_NAME,       turret      != null ? "ok" : "NOT FOUND");
         telemetry.addData(STOPPER_NAME,      stopper     != null ? "ok (closed)" : "NOT FOUND - can't shoot");
         telemetry.addData(FEEDER_NAME,       feeder      != null ? "ok" : "none (intake feeds)");
+        telemetry.addData(LimelightAim.NAME, vision.found() ? "ok" : "NOT FOUND - aiming by odometry only");
         telemetry.addLine("Robot centered on your alliance wall, INTAKE FACING THE WALL, turret pointing at the HIVE.");
         telemetry.update();
     }
@@ -301,6 +315,7 @@ public abstract class BioBuzzAuto extends OpMode {
     /** Runs once when you press START: spin up the launcher (speed set each loop) and begin at step 0. */
     @Override
     public void start() {
+        vision.start();
         launcherSpinUp();
         setState(0);
     }
@@ -312,6 +327,7 @@ public abstract class BioBuzzAuto extends OpMode {
         Pose pose = follower.getPose();
         PoseStorage.pose = pose;          // TeleOp picks up from here
         PoseStorage.isBlue = isBlue();
+        vision.update();
         aimTurret(pose);
         autoUpdate();
         updateLauncher(pose);
@@ -322,7 +338,11 @@ public abstract class BioBuzzAuto extends OpMode {
         // Should stay at 180 (RED) / 0 (BLUE) the whole auto. If it changes, the robot was knocked or turned.
         telemetry.addData("Heading (deg)", "%.0f", Math.toDegrees(pose.getHeading()));
         telemetry.addData("Turret aim (deg)", "%.1f", turretAngleDeg(pose));
-        telemetry.addData("Distance to HIVE (in)", "%.1f", LaunchCalculator.distance(pose, aimX, aimY));
+        telemetry.addData("Dist odo / cam (in)", "%.1f / %s", LaunchCalculator.distance(pose, aimX, aimY),
+                vision.hasTarget() ? String.format("%.1f", vision.distanceIn()) : "no tag");
+        telemetry.addData("Tag / tx / aim bias", "%d / %.1f / %.1f deg",
+                vision.tagId(), vision.txDeg(), vision.aimBiasDeg());
+        telemetry.addData("Aimed", vision.aimed());
         telemetry.addData("Launcher target / actual", "%.0f / %.0f",
                 launcherTarget, launcher != null ? launcher.getVelocity() : 0.0);
         telemetry.addData("Launcher ready", launcherReady());
@@ -336,5 +356,6 @@ public abstract class BioBuzzAuto extends OpMode {
         intakeOff();
         launcherOff();
         if (turret != null) turret.setPower(0);
+        vision.stop();
     }
 }

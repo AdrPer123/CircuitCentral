@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import org.firstinspires.ftc.teamcode.autos.BioBuzzAuto;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.shooting.LaunchCalculator;
+import org.firstinspires.ftc.teamcode.shooting.LimelightAim;
 import org.firstinspires.ftc.teamcode.util.PoseStorage;
 
 /**
@@ -54,7 +55,8 @@ public class BioBuzzTeleOp extends OpMode {
     private Follower follower;
     private DcMotorEx intakeLeft, intakeRight, launcher, feeder, turret;
     private Servo stopper;
-    private boolean shooting = false; // trigger held and launcher at speed
+    private final LimelightAim vision = new LimelightAim(); // HIVE AprilTag: corrects aim + distance
+    private boolean shooting = false; // trigger held, launcher at speed, turret on target
 
     private boolean isBlue;
     private double aimX, aimY;
@@ -97,6 +99,7 @@ public class BioBuzzTeleOp extends OpMode {
             turret.setMode(DcMotor.RunMode.RUN_TO_POSITION);
         }
 
+        vision.init(hardwareMap);
         isBlue = PoseStorage.isBlue;
         follower = Constants.createFollower(hardwareMap);
     }
@@ -122,6 +125,7 @@ public class BioBuzzTeleOp extends OpMode {
         boolean useAutoPose = PoseStorage.pose != null && PoseStorage.isBlue == isBlue;
         follower.setStartingPose(useAutoPose ? PoseStorage.pose : startPose());
         follower.startTeleopDrive(true);
+        vision.start();
     }
 
     /** The auto's START spot, mirrored for Blue. */
@@ -145,6 +149,7 @@ public class BioBuzzTeleOp extends OpMode {
         PoseStorage.pose = pose;
         PoseStorage.isBlue = isBlue;
 
+        vision.update();
         aimTurret(pose);
         updateLauncherAndFeeder(pose);
         updateIntake();
@@ -183,25 +188,38 @@ public class BioBuzzTeleOp extends OpMode {
 
     private void aimTurret(Pose pose) {
         if (turret == null) return;
-        double deg = autoAim
-                ? LaunchCalculator.turretAngleDeg(pose, aimX, aimY,
-                        BioBuzzAuto.TURRET_HOME_DEG, BioBuzzAuto.TURRET_LIMIT_DEG)
-                : 0;
+        double deg = 0;
+        if (autoAim) {
+            double odometryDeg = LaunchCalculator.turretAngleDeg(pose, aimX, aimY,
+                    BioBuzzAuto.TURRET_HOME_DEG, BioBuzzAuto.TURRET_LIMIT_DEG);
+            // Camera corrects the odometry aim when it sees the HIVE tag.
+            deg = vision.turretTargetDeg(odometryDeg,
+                    turret.getCurrentPosition() / BioBuzzAuto.TURRET_TICKS_PER_DEG,
+                    turret.getVelocity() / BioBuzzAuto.TURRET_TICKS_PER_DEG,
+                    BioBuzzAuto.TURRET_LIMIT_DEG);
+        }
         turret.setTargetPosition((int) Math.round(deg * BioBuzzAuto.TURRET_TICKS_PER_DEG));
         turret.setPower(BioBuzzAuto.TURRET_POWER);
     }
 
     private void updateLauncherAndFeeder(Pose pose) {
         launcherTarget = Math.max(0, Math.min(LaunchCalculator.MAX_VELOCITY,
-                LaunchCalculator.velocityFor(pose, aimX, aimY) + trim));
+                LaunchCalculator.velocityForDistance(shotDistance(pose)) + trim));
         if (launcher != null) launcher.setVelocity(launcherOn ? launcherTarget : 0);
 
-        shooting = gamepad1.right_trigger > 0.5 && launcherOn && launcherReady();
+        // With auto-aim on, also wait until the camera says the turret is on the HIVE.
+        shooting = gamepad1.right_trigger > 0.5 && launcherOn && launcherReady()
+                && (!autoAim || vision.aimed());
         if (stopper != null) {
             stopper.setPosition(shooting ? BioBuzzAuto.STOPPER_OPEN : BioBuzzAuto.STOPPER_CLOSED);
         }
         if (feeder != null) feeder.setPower(shooting ? 1 : 0);
         // No feeder: the intake pushes POLLEN into the launcher (see updateIntake).
+    }
+
+    /** Distance to the HIVE: measured by the Limelight when it sees the tag, else odometry. */
+    private double shotDistance(Pose pose) {
+        return vision.shotDistanceIn(LaunchCalculator.distance(pose, aimX, aimY));
     }
 
     private boolean launcherReady() {
@@ -225,7 +243,11 @@ public class BioBuzzTeleOp extends OpMode {
         telemetry.addData("Alliance", isBlue ? "BLUE" : "RED");
         telemetry.addData("Pose", "x %.1f  y %.1f  h %.0f°",
                 pose.getX(), pose.getY(), Math.toDegrees(pose.getHeading()));
-        telemetry.addData("Distance to HIVE (in)", "%.1f", LaunchCalculator.distance(pose, aimX, aimY));
+        telemetry.addData("Dist odo / cam (in)", "%.1f / %s", LaunchCalculator.distance(pose, aimX, aimY),
+                vision.hasTarget() ? String.format("%.1f", vision.distanceIn()) : "no tag");
+        telemetry.addData("Limelight", !vision.found() ? "NOT FOUND (odometry only)"
+                : String.format("tag %d  tx %.1f  bias %.1f deg  %s", vision.tagId(), vision.txDeg(),
+                        vision.aimBiasDeg(), vision.aimed() ? "AIMED" : "aiming..."));
         telemetry.addData("Launcher", launcherOn ? "ON" : "OFF");
         telemetry.addData("Launcher target / actual", "%.0f / %.0f",
                 launcherTarget, launcher != null ? launcher.getVelocity() : 0.0);
@@ -242,5 +264,6 @@ public class BioBuzzTeleOp extends OpMode {
         if (feeder != null) feeder.setPower(0);
         if (launcher != null) launcher.setVelocity(0);
         if (turret != null) turret.setPower(0);
+        vision.stop();
     }
 }
