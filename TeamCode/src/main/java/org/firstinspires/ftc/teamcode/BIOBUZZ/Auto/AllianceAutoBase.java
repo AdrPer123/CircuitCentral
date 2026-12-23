@@ -25,12 +25,12 @@ import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
  *   -> turn in place to 270 deg at SHOOT_A -> GARDEN_APPROACH (12, 22)
  *   -> straight into GARDEN (12, 12.5) with the intake on, intake 3 s
  *   -> curve via (26, 68) -> SHOOT_B (22.6, 124.2) with the intake still on, fire at the red far cell
- *   -> PARK (14, 108)
+ *   -> PARK (14, 101)
  *   then the turret turns back to straight ahead and the pose is saved for TeleOp.
  *   Heading is 270 deg from SHOOT_A on.
  *
  * SHOOT + PARK variant (shootThenParkOnly() = true, RedAutoShootPark / BlueAutoShootPark):
- *   START -> SHOOT_A, fire the 4 pre-loads -> curve via (24, 72) -> PARK (14, 108).
+ *   START -> SHOOT_A, fire the 4 pre-loads -> curve via (24, 72) -> PARK (14, 101).
  *   No GARDEN pickup, no SHOOT_B.
  *
  * GARDEN pickup: runs without a ball sensor (PICKUP_WITHOUT_SENSOR). Rule G407: never hold more
@@ -66,7 +66,7 @@ public abstract class AllianceAutoBase extends OpMode {
      *  then drives straight in with the intake on. Dec 13: turning during a slow push crawled and timed out. */
     private static final double[] GARDEN_APPROACH = {GARDEN[0], 22.0, 270};
     private static final double[] SHOOT_B = {22.6, 124.2, 270};
-    private static final double[] PARK = {14.0, 108.0, 270}; // Dec 13: x 11 -> 14, 3 in more gap so it does not touch the side wall
+    private static final double[] PARK = {14.0, 101.0, 270}; // Dec 13: x 11 -> 14 (off the side wall), y 108 -> 101 (7 in toward the audience)
     private static final double[] CONTROL_GARDEN_TO_SHOOT_B = {26.0, 68.0};
     private static final double[] CONTROL_SHOOT_A_TO_PARK = {24.0, 72.0}; // Shoot+Park, or pickup skipped
     /** PARK ONLY start: flush in the far corner of our side wall (back on the x = 0 wall, side on the y = 144

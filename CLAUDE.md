@@ -130,7 +130,8 @@ method yet; add one when you next touch a subsystem.
 - `FlywheelTuner`, `servoTest` (`@TeleOp`) — tuning/test OpModes.
 - `RedAllianceTeleOp` / `BlueAllianceTeleOp` (`@TeleOp` "Red TeleOp" / "Blue TeleOp") — competition
   TeleOps, no tuning; all code in `AllianceTeleOpBase` (turret aims at our HIVE, flywheel speed from
-  `OuttakeSetup.speedForDistance`). Start pose comes from `PoseStorage` (set by AUTO) or the alliance's
+  `OuttakeSetup.speedForDistance`). Drive is robot-centric with plain powers (`MecanumDrive`), no Pedro
+  following/hold; the Pinpoint is read with Pedro's `PinpointLocalizer` only for turret aim. Start pose comes from `PoseStorage` (set by AUTO) or the alliance's
   start corner; blue = red mirrored across x = 72 (check on the robot).
 
 **`BIOBUZZ/Auto/`** — competition AUTOs, all code in `AllianceAutoBase` (Pedro paths, same turret

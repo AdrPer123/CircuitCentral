@@ -1,9 +1,7 @@
 package org.firstinspires.ftc.teamcode.BIOBUZZ.Teleop;
 
-import com.pedropathing.drivetrain.DrivePowers;
-import com.pedropathing.follower.Follower;
-import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
+import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.BIOBUZZ.LimeLight.TurretMechanismAdvanced;
@@ -19,8 +17,13 @@ import org.firstinspires.ftc.teamcode.BIOBUZZ.pedro.Constants;
  *
  * Start pose: the pose AUTO left in PoseStorage, or else our alliance's start corner.
  *
+ * Drive is ROBOT-CENTRIC with plain motor powers (MecanumDrive), no Pedro path following or hold
+ * (Dec 13: Pedro's hold made the robot turn/wobble on its own after AUTO). The Pinpoint is still read
+ * every loop (Pedro's PinpointLocalizer, same coordinates as AUTO) so the turret can aim.
+ *
  * GAMEPAD 1
- *   Left stick / right stick X   drive (field-centric) / turn
+ *   Left stick / right stick X   drive / turn. Robot-centric (stick forward = robot's front) in "Red/Blue
+ *                                TeleOp"; field-centric (stick forward = away from us) in the "Field Centric" ones
  *   X                            flywheel ON / OFF (starts ON at START; speed is automatic)
  *   Right trigger (hold)         shoot (stopper opens + kick; release = stopper closes)
  *   Right bumper                 intake ON / OFF (starts ON at START)
@@ -35,7 +38,8 @@ public abstract class AllianceTeleOpBase extends OpMode {
     private static final double AIM_TOLERANCE = 3.0;               // degrees, for telemetry only
     private static final double NEAR_CELL_Y = 56.0, FAR_CELL_Y = 90.0;
 
-    private Follower follower;
+    private final MecanumDrive drive = new MecanumDrive();
+    private PinpointLocalizer localizer;
     private final OuttakeSetup outtake = new OuttakeSetup();
     private final IntakeSetup intake = new IntakeSetup();
     private final TurretMechanismAdvanced turret = new TurretMechanismAdvanced();
@@ -56,12 +60,18 @@ public abstract class AllianceTeleOpBase extends OpMode {
     /** Our start corner pose, used when AUTO left no pose (and by the Back reset). */
     protected abstract Pose cornerStartPose();
 
-    /** Added to the robot heading for field-centric drive, so "stick forward" is away from OUR drivers. */
+    /** true = field-centric drive (the "Field Centric" TeleOps); false = robot-centric (default). */
+    protected boolean fieldCentric() {
+        return false;
+    }
+
+    /** Field-centric only: field direction of "stick forward" (radians), so forward is away from OUR drivers. */
     protected abstract double driverHeadingOffsetRadians();
 
     @Override
     public void init() {
-        follower = Constants.create(hardwareMap);
+        drive.init(hardwareMap);
+        localizer = new PinpointLocalizer(hardwareMap, Constants.localizerConfig); // odometry only, no driving
         outtake.init(hardwareMap);
         intake.init(hardwareMap);
         turret.init(hardwareMap);
@@ -76,11 +86,11 @@ public abstract class AllianceTeleOpBase extends OpMode {
     public void start() {
         turret.start();
         if (PoseStorage.currentPose != null) {
-            follower.setPose(PoseStorage.currentPose);
+            localizer.setPose(PoseStorage.currentPose);
             startPoseSource = "from AUTO";
             PoseStorage.currentPose = null; // use it once
         } else {
-            follower.setPose(cornerStartPose());
+            localizer.setPose(cornerStartPose());
             startPoseSource = "start corner";
         }
         // flowerOpener.raise();
@@ -93,21 +103,29 @@ public abstract class AllianceTeleOpBase extends OpMode {
     @Override
     public void loop() {
         // ---- Drive ----
+        localizer.update(); // first, so field-centric uses this loop's heading
+
+        // ---- Drive: plain powers, no Pedro hold (same stick mapping as TeleopTest) ----
         double forward = -gamepad1.left_stick_y * 1.2;
-        double strafe = -gamepad1.left_stick_x;
-        double turn = -squareInputWithSign(gamepad1.right_stick_x);
-        double driveHeading = follower.pose().heading() - driverHeadingOffsetRadians();
-        DrivePowers powers = ManualDrive.fieldCentric(forward, strafe, turn, driveHeading);
-        ManualDrive.driveOrHold(follower, powers);
-        follower.update();
+        double strafe = gamepad1.left_stick_x;                      // + = right
+        double turn = squareInputWithSign(gamepad1.right_stick_x);  // + = turn right
+        if (fieldCentric()) {
+            // Sticks are in the drivers' frame; turn them into the robot's frame using the Pinpoint heading.
+            double a = localizer.state().pose().heading() - driverHeadingOffsetRadians();
+            double robotForward = forward * Math.cos(a) - strafe * Math.sin(a);
+            double robotStrafe = forward * Math.sin(a) + strafe * Math.cos(a);
+            forward = robotForward;
+            strafe = robotStrafe;
+        }
+        drive.drive(forward, strafe, turn);
 
         if (gamepad1.backWasPressed()) {
-            follower.setPose(cornerStartPose()); // driver pushed the robot flush into our corner
+            localizer.setPose(cornerStartPose()); // driver pushed the robot flush into our corner
             startPoseSource = "reset to corner";
         }
 
         // ---- Target: our HIVE; near or far cell by which half the robot is in ----
-        Pose pose = follower.pose();
+        Pose pose = localizer.state().pose();
         double cellX = hiveX();
         double cellY = pose.y() <= 72 ? NEAR_CELL_Y : FAR_CELL_Y;
         double distance = Math.hypot(cellX - pose.x(), cellY - pose.y());
@@ -135,7 +153,8 @@ public abstract class AllianceTeleOpBase extends OpMode {
         intake.setIntakePow(intakeReverse ? -1.0 : feedPower);
 
         // ---- Telemetry ----
-        telemetry.addData("Alliance", "%s | position %s", allianceName(), startPoseSource);
+        telemetry.addData("Alliance", "%s | %s | position %s", allianceName(),
+                fieldCentric() ? "FIELD centric" : "ROBOT centric", startPoseSource);
         telemetry.addData("Flywheel", "%s | target %.0f | actual %.0f | %s",
                 flywheelOn ? "ON" : "OFF", targetSpeed, actualSpeed, ready ? "READY" : "not ready");
         telemetry.addData("Distance", "%.1f in | cell (%.0f, %.0f) | turret %s",
@@ -147,6 +166,7 @@ public abstract class AllianceTeleOpBase extends OpMode {
 
     @Override
     public void stop() {
+        drive.drive(0, 0, 0);
         outtake.setOuttakeVelocity(0);
         intake.setIntakePow(0);
         stopper.stop();
