@@ -7,7 +7,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import java.util.Locale;
 
 /**
- * In-person test 5: which batteries are good enough for matches?
+ * In-person test 5: which batteries hold their voltage best?
  * For the old robot, with the wheels off the floor and NO POLLEN loaded. Only the flywheel motor gets power.
  *
  * GAMEPAD 1
@@ -16,7 +16,8 @@ import java.util.Locale;
  *   B                 emergency stop
  *
  * It measures the resting voltage for 3 s, then does 10 runs: speed up to 3000 RPM, hold for 1 s, and coast
- * until under 200 RPM. Test every battery with this same program, so the results can be compared.
+ * until under 200 RPM. One motor is only a light load, so passing the 9 V check doesn't prove that a battery is
+ * good enough for matches. Fully charge every battery first, test them all, and compare their lowest voltages.
  */
 @TeleOp(name = "5 Battery Test", group = InPersonTestBase.GROUP)
 public class BatteryTest extends InPersonTestBase {
@@ -226,7 +227,7 @@ public class BatteryTest extends InPersonTestBase {
         if (endedEarly != null) return "INCOMPLETE, test again: " + endedEarly;
         if (Double.isNaN(lowestV)) return "NO VOLTAGE READING, test again";
         if (speedUpTimeouts > 0) return "TEST AGAIN: " + speedUpTimeouts + " runs did not reach speed";
-        return "OK FOR MATCHES";
+        return "PASSED 9 V CHECK: compare with the other batteries";
     }
 
     private double restingVolts() {

@@ -15,6 +15,7 @@ import java.util.List;
 /**
  * Safety and small helpers shared by all the in-person test programs, so they work the same in each one:
  *   - B on gamepad 1 cuts all motor power and locks the program until it is restarted.
+ *   - A button tapped between INIT and START does nothing after START.
  *   - A device missing from the configuration is shown by name instead of crashing.
  *   - If the program itself fails (even halfway through INIT), the motors are cut and the reason is shown.
  *   - stop() cuts the motors first, then saves the data.
@@ -98,6 +99,7 @@ public abstract class InPersonTestBase extends OpMode {
 
     @Override
     public final void start() {
+        forgetEarlyPresses();
         programTimer.reset();
         loopTimer.reset();
         if (lockReason != null) return;
@@ -201,6 +203,24 @@ public abstract class InPersonTestBase extends OpMode {
     }
 
     // ---- Private ----
+
+    /**
+     * The SDK remembers a tap until ...WasPressed() is called, so a tap during INIT could start something after
+     * START. Reading each one here clears it. Don't use resetEdgeDetection() for this: it also forgets which
+     * buttons are down, so a button held while START is pressed would count as a new press.
+     * If a program starts using another ...WasPressed() button, add it here.
+     */
+    private void forgetEarlyPresses() {
+        gamepad1.aWasPressed();
+        gamepad1.bWasPressed();
+        gamepad1.xWasPressed();
+        gamepad1.yWasPressed();
+        gamepad1.leftBumperWasPressed();
+        gamepad1.rightBumperWasPressed();
+        gamepad1.dpadUpWasPressed();
+        gamepad1.dpadDownWasPressed();
+        gamepad1.backWasPressed();
+    }
 
     private void lockAfterError(String where, RuntimeException e) {
         RobotLog.ee("InPersonTests", e, "error in " + where);

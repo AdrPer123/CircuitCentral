@@ -8,6 +8,7 @@ Six test programs for the robot, on the branch `in-person-tests`. On the Driver 
 - The first run of each program is on blocks with the wheels off the floor, one hand on the stop button, and an adult there.
 - **B on gamepad 1 is the emergency stop.** It cuts every motor. Press STOP and INIT to run again.
 - Nothing moves during INIT. Programs 2 and 3 close the stopper servo at START.
+- Buttons tapped before START are ignored. Press them again after START.
 - If the screen says `NOT IN THE CONFIGURATION`, add the device with exactly the name it shows.
 - If it says `LOOSE ENCODER PLUG`, the flywheel had full power for a moment before it was cut: 0.2 seconds if the encoder
   was already dead at the start, or half a second if the plug came loose later or the encoder counts backward. Check the
@@ -73,14 +74,17 @@ Shows how far off the Pinpoint's position gets in 2 minutes of driving. Do three
 
 ## 5. Battery Test
 
-Shows which batteries are good enough for matches. It takes up to about 3 minutes per battery.
+Shows which batteries hold their voltage best. It takes up to about 3 minutes per battery.
 
-- **Setup:** wheels off the floor, **no pollen loaded**, batteries numbered with tape.
+- **Setup:** **fully charge every battery first**, or the results can't be compared. Wheels off the floor, **no pollen
+  loaded**, batteries numbered with tape.
 - **Steps:** pick the battery number with **D-pad up/down**, then press **Y**. The flywheel goes up to 3,000 RPM and
   coasts down 10 times by itself.
 - **Write down:** the result, the resting and lowest voltage, and the shortest and longest time to reach speed.
-- **Good result:** `OK FOR MATCHES`. `PRACTICE ONLY` means the voltage fell under 9 V. `TEST AGAIN` means at least one run
-  never reached its speed. This only loads the battery with one motor, so also compare the voltages between batteries.
+- **Good result:** `PASSED 9 V CHECK`. `PRACTICE ONLY` means the voltage fell under 9 V. `TEST AGAIN` means at least one run
+  never reached its speed.
+- **Compare the lowest voltages of all the batteries.** One motor is only a light load, so a weak battery can still pass the
+  9 V check. For matches, use the batteries whose voltage stayed highest.
 
 ## 6. Shooter Table Test
 
