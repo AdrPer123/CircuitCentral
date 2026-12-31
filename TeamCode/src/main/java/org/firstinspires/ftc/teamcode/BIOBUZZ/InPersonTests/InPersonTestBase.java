@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.BIOBUZZ.InPersonTests;
 
+import android.text.TextUtils;
+
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -80,7 +82,8 @@ public abstract class InPersonTestBase extends OpMode {
             lockAfterError("INIT", e);
         }
         if (!missingDevices.isEmpty() && lockReason == null) {
-            lock("NOT IN THE CONFIGURATION: " + String.join(", ", missingDevices));
+            // TextUtils, because String.join() doesn't exist on the Control Hub's Android 7
+            lock("NOT IN THE CONFIGURATION: " + TextUtils.join(", ", missingDevices));
         }
     }
 

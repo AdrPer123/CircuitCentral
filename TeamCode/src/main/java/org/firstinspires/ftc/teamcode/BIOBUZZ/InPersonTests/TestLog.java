@@ -96,7 +96,11 @@ public class TestLog {
                 out.write(columns + "\n");
                 for (String row : rows) out.write(row + "\n");
             }
-            if (!temporary.renameTo(file)) throw new IOException("could not rename " + temporary.getName());
+            if (!temporary.renameTo(file)) {
+                // Some file systems won't replace an existing file. This file is our own earlier save.
+                if (file.exists() && !file.delete()) throw new IOException("could not replace " + file.getName());
+                if (!temporary.renameTo(file)) throw new IOException("could not rename " + temporary.getName());
+            }
 
             hasUnsavedData = false;
             saveStatus = "SAVED";

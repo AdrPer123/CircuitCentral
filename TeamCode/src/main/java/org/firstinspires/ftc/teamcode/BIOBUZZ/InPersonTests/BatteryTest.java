@@ -225,6 +225,7 @@ public class BatteryTest extends InPersonTestBase {
         if (lowestV < PRACTICE_ONLY_BELOW_V) return "PRACTICE ONLY"; // true even if the test was cut short
         if (endedEarly != null) return "INCOMPLETE, test again: " + endedEarly;
         if (Double.isNaN(lowestV)) return "NO VOLTAGE READING, test again";
+        if (speedUpTimeouts > 0) return "TEST AGAIN: " + speedUpTimeouts + " runs did not reach speed";
         return "OK FOR MATCHES";
     }
 
@@ -235,9 +236,10 @@ public class BatteryTest extends InPersonTestBase {
     private void showResults() {
         if (phase == Phase.CHOOSE_BATTERY) return;
         if (phase == Phase.DONE) telemetry.addLine(">>> " + verdict() + " <<<");
-        telemetry.addData("Resting voltage", "%.2f V", restingVolts());
-        telemetry.addData("Lowest voltage", "%.2f V", lowestV);
-        telemetry.addData("Time to reach speed", "shortest %.2f s | longest %.2f s", shortestSpeedUpS, longestSpeedUpS);
+        telemetry.addData("Resting voltage", "%s V", TestLog.cell(restingVolts(), 2));
+        telemetry.addData("Lowest voltage", "%s V", TestLog.cell(lowestV, 2));
+        telemetry.addData("Time to reach speed", "shortest %s s | longest %s s",
+                TestLog.cell(shortestSpeedUpS, 2), TestLog.cell(longestSpeedUpS, 2));
         if (speedUpTimeouts + coastTimeouts > 0) {
             telemetry.addData("TIMED OUT", "%d runs didn't reach speed | %d didn't coast down",
                     speedUpTimeouts, coastTimeouts);

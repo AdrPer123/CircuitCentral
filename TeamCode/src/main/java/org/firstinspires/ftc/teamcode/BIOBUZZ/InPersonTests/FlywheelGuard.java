@@ -163,15 +163,20 @@ public class FlywheelGuard {
 
     /** Speed control at targetRpm. */
     private void drive() {
-        if (state != State.DRIVING) {
+        boolean takingOver = state != State.DRIVING;
+        state = State.DRIVING;
+        tooFastTimer.reset();
+        if (takingOver) {
+            lowSpeedTimer.reset();
             outtake.outtakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        }
+        // Send the speed right after the mode change: until then the hub's target is 0, which would brake a
+        // wheel that is still coasting. That is why the PIDF values come last.
+        outtake.setOuttakeVelocity(rpmToTicksPerSecond(Math.min(targetRpm, maxRpm)));
+        if (takingOver) {
             outtake.setPIDF(OuttakeSetup.FLYWHEEL_P, OuttakeSetup.FLYWHEEL_I,
                     OuttakeSetup.FLYWHEEL_D, OuttakeSetup.FLYWHEEL_F);
-            lowSpeedTimer.reset();
         }
-        tooFastTimer.reset();
-        state = State.DRIVING;
-        outtake.setOuttakeVelocity(rpmToTicksPerSecond(Math.min(targetRpm, maxRpm)));
     }
 
     private void trip(String reason) {
