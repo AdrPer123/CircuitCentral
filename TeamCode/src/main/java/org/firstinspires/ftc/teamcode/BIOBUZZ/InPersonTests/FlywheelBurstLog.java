@@ -228,14 +228,14 @@ public class FlywheelBurstLog extends InPersonTestBase {
         double belowSinceS = 0, deepestRpm = 0;
 
         for (Sample sample : burst) {
-            if (!(sample.batteryV >= lowestVolts)) lowestVolts = sample.batteryV; // also replaces NaN
+            if (Double.isNaN(lowestVolts) || sample.batteryV < lowestVolts) lowestVolts = sample.batteryV;
             if (sample.targetRpm == 0) continue; // the wheel was turned off here
             double shortfall = sample.targetRpm - sample.measuredRpm;
             boolean low = shortfall > FlywheelGuard.READY_TOLERANCE_RPM;
             if (!low) reachedSpeed = true;
             if (!reachedSpeed) continue;
 
-            if (!(sample.measuredRpm >= lowestRpm)) lowestRpm = sample.measuredRpm;
+            if (Double.isNaN(lowestRpm) || sample.measuredRpm < lowestRpm) lowestRpm = sample.measuredRpm;
             if (low && !below) {
                 below = true;
                 belowSinceS = sample.timeS;
