@@ -38,7 +38,7 @@ public class LandingTest extends InPersonTestBase {
     private static final int SHOTS_NEEDED = 10;
     /** READY = within 64 RPM of the target for this long. */
     private static final double READY_TIME_S = 0.5;
-    /** How long one shot feeds. ShotFeeder's kick and second kick take about 0.8 s of it. */
+    /** How long one shot feeds. ShotFeeder's two kicks take up the first 0.66 s of it. */
     private static final double FEED_TIME_S = 1.5;
     /** Keep watching for the lowest speed this long after feeding ends. */
     private static final double WATCH_AFTER_FEED_S = 0.5;
