@@ -13,8 +13,10 @@ import java.util.Locale;
 /**
  * The only way the in-person tests spin the flywheel. It works in RPM of the MOTOR and cuts the power
  * for good (until the program is restarted) if:
+ *   - dead encoder at the start: told to spin, but the encoder moved fewer than 5 ticks in the first 0.2 s.
  *   - loose encoder plug: told to spin, but under 100 RPM for 0.5 s. The speed is signed, so a backward
- *     reading trips it too. Without this check a loose plug means full power, up to 6000 RPM.
+ *     reading trips it too. It also catches a plug that comes loose while the wheel is spinning.
+ *     Without these two checks a loose plug means full power, up to 6000 RPM.
  *   - too fast: more than 500 RPM over the target for 0.3 s.
  *   - bad target: any code asks for more than this program's maximum.
  *
@@ -31,6 +33,9 @@ public class FlywheelGuard {
     /** Within this many RPM of the target counts as "at speed" (30 ticks/s, same as the match code). */
     public static final double READY_TOLERANCE_RPM = 64;
 
+    /** A working encoder counts at least this many ticks (either way) in the first START_CHECK_TIME_S. */
+    private static final int START_CHECK_MIN_TICKS = 5;
+    private static final double START_CHECK_TIME_S = 0.2;
     private static final double LOOSE_PLUG_MIN_RPM = 100;
     private static final double LOOSE_PLUG_TIME_S = 0.5;
     private static final double TOO_FAST_MARGIN_RPM = 500;
@@ -44,6 +49,9 @@ public class FlywheelGuard {
     private final double maxRpm;
     private final ElapsedTime lowSpeedTimer = new ElapsedTime();  // time since the speed was last above the minimum
     private final ElapsedTime tooFastTimer = new ElapsedTime();   // time since the speed was last not too fast
+    private final ElapsedTime startCheckTimer = new ElapsedTime(); // time since the motor was told to spin
+    private boolean startCheckPending = false; // true until the encoder has shown that it counts
+    private int startCheckTicks = 0;           // the encoder count when the motor was told to spin
     private State state = State.STOPPED;
     private double targetRpm = 0;
     private double measuredRpm = 0;
@@ -71,7 +79,12 @@ public class FlywheelGuard {
             case DRIVING:
                 if (measuredRpm >= LOOSE_PLUG_MIN_RPM) lowSpeedTimer.reset();
                 if (measuredRpm <= targetRpm + TOO_FAST_MARGIN_RPM) tooFastTimer.reset();
-                if (lowSpeedTimer.seconds() >= LOOSE_PLUG_TIME_S) {
+                if (Math.abs(encoderTicks - startCheckTicks) >= START_CHECK_MIN_TICKS) startCheckPending = false;
+                if (startCheckPending && startCheckTimer.seconds() >= START_CHECK_TIME_S) {
+                    trip(String.format(Locale.US, "LOOSE ENCODER PLUG or jammed wheel: target %.0f RPM, but the encoder "
+                            + "moved only %d ticks in %.1f s. Check the %s encoder cable.", targetRpm,
+                            Math.abs(encoderTicks - startCheckTicks), START_CHECK_TIME_S, MOTOR_NAME));
+                } else if (lowSpeedTimer.seconds() >= LOOSE_PLUG_TIME_S) {
                     trip(String.format(Locale.US, "LOOSE ENCODER PLUG or jammed wheel: target %.0f RPM, but measured %.0f. "
                             + "Check the %s encoder cable.", targetRpm, measuredRpm, MOTOR_NAME));
                 } else if (tooFastTimer.seconds() >= TOO_FAST_TIME_S) {
@@ -174,6 +187,9 @@ public class FlywheelGuard {
         // wheel that is still coasting. That is why the PIDF values come last.
         outtake.setOuttakeVelocity(rpmToTicksPerSecond(Math.min(targetRpm, maxRpm)));
         if (takingOver) {
+            startCheckTicks = encoderTicks;
+            startCheckPending = true;
+            startCheckTimer.reset();
             outtake.setPIDF(OuttakeSetup.FLYWHEEL_P, OuttakeSetup.FLYWHEEL_I,
                     OuttakeSetup.FLYWHEEL_D, OuttakeSetup.FLYWHEEL_F);
         }

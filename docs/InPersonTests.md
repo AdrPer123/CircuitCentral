@@ -9,7 +9,8 @@ Six test programs for the robot, on the branch `in-person-tests`. On the Driver 
 - **B on gamepad 1 is the emergency stop.** It cuts every motor. Press STOP and INIT to run again.
 - Nothing moves during INIT. Programs 2 and 3 close the stopper servo at START.
 - If the screen says `NOT IN THE CONFIGURATION`, add the device with exactly the name it shows.
-- If it says `LOOSE ENCODER PLUG`, the flywheel had close to full power for half a second before it was cut. Check the
+- If it says `LOOSE ENCODER PLUG`, the flywheel had full power for a moment before it was cut: 0.2 seconds if the encoder
+  was already dead at the start, or half a second if the plug came loose later or the encoder counts backward. Check the
   cable before trying again.
 - All flywheel speeds are the **motor's** RPM. On the old robot, the wheel may turn at another speed.
 - The flywheel motor stays set to coast after these programs. Turn the robot off and on before going back to match code.
@@ -47,9 +48,11 @@ Shows how much the landing spot varies over 10 shots at one speed.
 
 - **Setup:** point the turret straight ahead by hand, mark where the robot stands, and put a tape measure on the floor.
 - **Buttons:** **D-pad up/down** speed (only with the flywheel off, before the first shot), **X** flywheel,
-  **right trigger** one shot, **Back** if the last shot was a misfire.
-- **Steps:** load one pollen, wait for `READY`, and pull the trigger once. Mark where it lands with the shot number. One pull
-  feeds for 1.5 seconds, even if you let go early. Only B or X stops it.
+  **RB** intake, **right trigger** one shot, **Back** if the last shot was a misfire.
+- **Steps:** press **RB**, load **one** pollen, and press **RB** again to turn the intake off. The closed stopper holds the
+  pollen. Wait for `READY` and pull the trigger once. Mark where it lands with the shot number. One pull feeds for
+  1.5 seconds, even if you let go early. Only B or X stops it. Don't load the next pollen until the shot is saved, or it
+  could be shot too.
 - **Write down:** the distance and the sideways distance for each shot number. Type them into `distance_in` and `side_in`
   in the file. Skip the rows with `void` = 1. The next shot uses the same number again.
 - **Good result:** 10 good shots, with the highest and lowest speed at the trigger close together. Then any spread on the

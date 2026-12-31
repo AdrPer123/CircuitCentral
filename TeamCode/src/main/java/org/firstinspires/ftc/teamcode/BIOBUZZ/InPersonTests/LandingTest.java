@@ -20,6 +20,7 @@ import java.util.Locale;
  *   X                 flywheel ON / OFF
  *   D-pad up / down   target speed + / - 50 RPM, only while the flywheel is OFF and before the first shot,
  *                     so all 10 shots use the same speed
+ *   Right bumper      intake ON / OFF, to load one POLLEN. The stopper stays closed, so this never shoots.
  *   Right trigger     one shot per pull. Ignored unless the screen says READY.
  *   Back              mark the last shot as a misfire (void = 1). It doesn't count toward the 10.
  *   B                 emergency stop
@@ -35,6 +36,7 @@ public class LandingTest extends InPersonTestBase {
     private static final double RPM_STEP = 50;
     private static final double MIN_RPM = 500;
     private static final double MAX_RPM = 3000;
+    private static final double INTAKE_POWER = 1.0;
     private static final int SHOTS_NEEDED = 10;
     /** READY = within 64 RPM of the target for this long. */
     private static final double READY_TIME_S = 0.5;
@@ -55,6 +57,7 @@ public class LandingTest extends InPersonTestBase {
     private State state = State.WAITING;
     private double chosenRpm = START_RPM;
     private boolean flywheelOn = false;
+    private boolean intakeOn = false;
     private boolean triggerWasHeld = false;
 
     private int goodShots = 0;
@@ -114,6 +117,7 @@ public class LandingTest extends InPersonTestBase {
 
         // ---- Buttons ----
         if (gamepad1.xWasPressed()) flywheelOn = !flywheelOn;
+        if (gamepad1.rightBumperWasPressed()) intakeOn = !intakeOn;
         boolean up = gamepad1.dpadUpWasPressed(), down = gamepad1.dpadDownWasPressed();
         if (up || down) {
             if (flywheelOn || haveLastShot) {
@@ -150,12 +154,14 @@ public class LandingTest extends InPersonTestBase {
                 finishShot(false, null);
             }
         }
-        intake.setIntakePow(shotFeeder.update(state == State.FEEDING, 0));
+        // During a shot ShotFeeder uses its own feed power, so RB doesn't change how a shot is fed.
+        intake.setIntakePow(shotFeeder.update(state == State.FEEDING, intakeOn ? INTAKE_POWER : 0));
 
         // ---- Screen ----
         telemetry.addLine(state != State.WAITING ? ">>> SHOOTING <<<" : ready ? ">>> READY <<<" : "not ready");
         telemetry.addData("Flywheel MOTOR", "%s | target %.0f RPM | measured %.0f",
                 flywheelOn ? "ON" : "OFF", chosenRpm, flywheel.getMeasuredRpm());
+        telemetry.addData("Intake", "%s | stopper %s", intakeOn ? "ON" : "OFF", stopper.isIn() ? "closed" : "OPEN");
         showSummary();
         if (!message.isEmpty()) telemetry.addLine(message);
         showButtons();
@@ -242,6 +248,6 @@ public class LandingTest extends InPersonTestBase {
     private void showButtons() {
         telemetry.addLine("-----------------------------");
         telemetry.addLine("X flywheel | D-pad up/down speed (flywheel OFF) | B emergency stop");
-        telemetry.addLine("RT one shot when READY | Back = last shot was a misfire");
+        telemetry.addLine("RB intake | RT one shot when READY | Back = last shot was a misfire");
     }
 }
